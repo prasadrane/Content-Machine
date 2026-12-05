@@ -33,6 +33,16 @@ QUOTA_CODES = {"guest_budget_exhausted", "guest_budget_subject_exhausted",
                "guest_budget_busy", "guest_budget_subject_busy"}
 DEFAULT_DEADLINE_S = 40.0
 MAX_STEPS = 20
+# Free tiers cap concurrent calls (Gemini: 4 in flight), so fan-out is bounded.
+MAX_CONCURRENCY = 3
+RESUME_ACTIONS = {
+    "approve_brief": ("approve", "edit", "cancel"),
+    "author_questions": ("answer", "skip"),
+}
+INTERRUPT_EVENTS = {
+    "approve_brief": ("brief_gate", "Waiting for you to approve the brief."),
+    "author_questions": ("author_gate", "Waiting for your answers about unsupported claims."),
+}
 
 _graph_lock = threading.Lock()
 _graphs: dict[int, Any] = {}
@@ -68,7 +78,7 @@ def _config(run_id: str, ctx: AgentContext | None = None) -> dict:
     configurable: dict = {"thread_id": run_id}
     if ctx is not None:
         configurable["agent_ctx"] = ctx
-    return {"configurable": configurable}
+    return {"configurable": configurable, "max_concurrency": MAX_CONCURRENCY}
 
 
 def pending_input(state) -> dict | None:
@@ -87,6 +97,9 @@ def run_view(conn, principal, run_id: str, checkpointer) -> dict:
         "run": run,
         "brief": values.get("brief"),
         "composites": values.get("composites", []),
+        "evidence": [{k: e.get(k) for k in ("claim", "status", "evidence", "reason")}
+                     for e in values.get("evidence", [])],
+        "grounding": values.get("grounding"),
         "outcome": values.get("outcome"),
         "pending_input": pending_input(state) if run["status"] == "waiting_for_input" else None,
         "next": list(state.next or ()),
@@ -120,6 +133,13 @@ def advance(conn, principal, run_id: str, *, checkpointer, context_factory,
     if resume is None and status == "waiting_for_input":
         return run_view(conn, principal, run_id, checkpointer)
 
+    if resume is not None:
+        pending = pending_input(compiled_graph(checkpointer).get_state(_config(run_id))) or {}
+        allowed = RESUME_ACTIONS.get(pending.get("kind"), ())
+        if resume.get("action") not in allowed:
+            raise WorkflowError(422, "invalid_resume_action",
+                                f"This step accepts: {', '.join(allowed) or 'nothing'}.")
+
     storage.claim_lease(conn, principal, run_id)
     try:
         graph = compiled_graph(checkpointer)
@@ -137,22 +157,40 @@ def advance(conn, principal, run_id: str, *, checkpointer, context_factory,
             storage.set_status(conn, principal, run_id, "running")
         started = clock()
         finished = 0
+        buffered: list[tuple[str, str, dict]] = []
+
+        def flush() -> None:
+            # Events are written only between super-steps: a node running in a
+            # worker thread may be using the same connection mid-transaction.
+            while buffered:
+                node_name, kind, data = buffered.pop(0)
+                storage.append_event(conn, principal, run_id, node_name, kind, data)
+
         try:
-            for update in graph.stream(graph_input, config, stream_mode="updates"):
-                for node, value in update.items():
+            # "checkpoints" chunks mark the end of a super-step. Stopping only
+            # there means parallel branches (researchers, review and grounding)
+            # always finish together and are never cut off mid-step.
+            for mode, chunk in graph.stream(graph_input, config, stream_mode=["updates", "checkpoints"]):
+                if mode == "checkpoints":
+                    flush()
+                    if finished and (finished >= max_steps or clock() - started >= deadline_s):
+                        break
+                    continue
+                for node, value in chunk.items():
                     if node == "__interrupt__":
                         payload = value[0].value if value else {}
-                        storage.append_event(conn, principal, run_id, "brief_gate", "waiting_for_input",
-                                             {"summary": "Waiting for you to approve the brief.",
-                                              **(payload if isinstance(payload, dict) else {})})
+                        payload = payload if isinstance(payload, dict) else {}
+                        node_name, summary = INTERRUPT_EVENTS.get(
+                            payload.get("kind"), ("run", "Waiting for your input."))
+                        buffered.append((node_name, "waiting_for_input", {"summary": summary, **payload}))
                         continue
                     event = dict((value or {}).get("last_event") or {})
                     event.setdefault("summary", f"Finished {node}.")
-                    storage.append_event(conn, principal, run_id, node, "step", event)
+                    buffered.append((node, "step", event))
                     finished += 1
-                if finished >= max_steps or clock() - started >= deadline_s:
-                    break
+            flush()
         except Exception as error:  # noqa: BLE001 - recorded and reported below
+            flush()
             payload = _error_payload(error)
             parked = payload.get("code") in QUOTA_CODES
             if not isinstance(error, (WorkflowError, AgentStepError)):

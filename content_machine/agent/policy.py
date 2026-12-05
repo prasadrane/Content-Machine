@@ -16,7 +16,7 @@ MIN_IMPROVEMENT = 0.1
 @dataclass(frozen=True)
 class RouteDecision:
     action: str  # "revise" | "stop"
-    reason: str  # "passed_gate" | "max_revisions" | "stalled" | "no_actions" | "needs_revision"
+    reason: str  # "passed_gate" | "max_revisions" | "stalled" | "no_actions" | "needs_revision" | "unsupported_claims"
 
     def as_dict(self) -> dict:
         return {"action": self.action, "reason": self.reason}
@@ -29,14 +29,21 @@ def decide(
     gate: float,
     revisions_done: int,
     max_revisions: int = DEFAULT_MAX_REVISIONS,
+    unsupported: list[str] | None = None,
 ) -> RouteDecision:
-    """Decide what happens after the latest review.
+    """Decide what happens after the latest review and grounding check.
 
     ``composites`` is every review composite so far, oldest first.
+    ``unsupported`` lists draft claims the grounding critic could not tie to
+    evidence; they force a revision even when the quality gate passed.
     """
     if not composites:
         raise ValueError("decide() needs at least one review composite")
     latest = composites[-1]
+    if unsupported:
+        if revisions_done >= max_revisions:
+            return RouteDecision("stop", "max_revisions")
+        return RouteDecision("revise", "unsupported_claims")
     if latest >= gate:
         return RouteDecision("stop", "passed_gate")
     if revisions_done >= max_revisions:

@@ -91,17 +91,33 @@ def validate_brief(value) -> dict:
     return brief.model_dump(mode="json")
 
 
-def writer_guidance(brief: dict | None, revision_requests: list[str] | None = None) -> dict | None:
-    """The compact guidance object handed to the drafting adapter."""
+def writer_guidance(brief: dict | None, revision_requests: list[str] | None = None,
+                    evidence: list[dict] | None = None) -> dict | None:
+    """The compact guidance object handed to the drafting adapter.
+
+    Without research results, claims the planner marked ``missing`` are
+    off-limits. With research results, the researched verdicts replace that
+    guess: supported claims come with their verbatim evidence and everything
+    else is listed as "do not state as fact".
+    """
     guidance: dict = {}
     if brief:
         parsed = ContentBrief.model_validate(brief)
+        off_limits = parsed.unsupported_claims()
+        if evidence is not None:
+            supported = {e["claim"] for e in evidence if e.get("status") == "supported"}
+            off_limits = list(dict.fromkeys(e["claim"] for e in evidence if e["claim"] not in supported))
         guidance["brief"] = {
             "angle": parsed.angle,
             "audience": parsed.audience,
             "key_points": parsed.key_points,
-            "do_not_state_as_fact": parsed.unsupported_claims(),
+            "do_not_state_as_fact": off_limits,
         }
+    if evidence:
+        from content_machine.agent.grounding import evidence_pack
+        pack = evidence_pack(evidence)
+        if pack:
+            guidance["evidence"] = [{"id": e["id"], "quote": e["quote"]} for e in pack]
     if revision_requests:
         guidance["revision_requests"] = list(revision_requests)
     return guidance or None

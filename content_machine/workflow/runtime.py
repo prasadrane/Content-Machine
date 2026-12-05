@@ -68,15 +68,42 @@ def plan(snapshot, *, execution=None):
     return plan_brief(snapshot, router, [cfg.models.writer])
 
 
-def get_agent_planner(app):
-    """The agent planner, honouring an injected ``app.state.agent_planner`` seam."""
-    if hasattr(app.state, 'agent_planner'):
-        provider = app.state.agent_planner
+def research(payload, *, execution=None):
+    """Agent research step for one claim: a bounded search-and-quote loop (fast model)."""
+    from content_machine.agent.research import research_claim
+    router, cfg = _router_and_config()
+    if execution is not None:
+        router = execution.wrap_router(router)
+    return research_claim(payload["claim"], payload["passages"], router, [cfg.models.scanner])
+
+
+def ground(payload, *, execution=None):
+    """Agent grounding critic: map draft claims to evidence ids (fast model)."""
+    from content_machine.agent.grounding import check_grounding
+    router, cfg = _router_and_config()
+    if execution is not None:
+        router = execution.wrap_router(router)
+    return check_grounding(payload["segments"], payload["pack"], router, [cfg.models.scanner])
+
+
+_AGENT_PROVIDERS = {'plan': ('agent_planner', 'plan'), 'research': ('agent_researcher', 'research'),
+                    'ground': ('agent_grounder', 'ground')}
+
+
+def get_agent_provider(app, kind):
+    """An agent step provider, honouring an injected ``app.state.agent_<role>`` seam."""
+    attribute, name = _AGENT_PROVIDERS[kind]
+    if hasattr(app.state, attribute):
+        provider = getattr(app.state, attribute)
         return provider if callable(provider) else None
     mode = ai_mode()
     if mode == 'off' or (mode == 'auto' and not free_ai_available()):
         return None
-    return plan
+    return globals()[name]
+
+
+def get_agent_planner(app):
+    return get_agent_provider(app, 'plan')
 
 
 def review(snapshot, *, execution=None):

@@ -44,7 +44,7 @@ describe('AgentPanel', () => {
     render(<AgentPanel flow={flow} />)
     await openPanel()
     await userEvent.click(screen.getByRole('button', { name: 'Run the agent' }))
-    expect(startAgentRun).toHaveBeenCalledWith('item_1', { auto_approve_brief: false })
+    expect(startAgentRun).toHaveBeenCalledWith('item_1', { auto_approve_brief: false, ask_author: true })
     expect(await screen.findByRole('button', { name: 'Approve brief' })).toBeInTheDocument()
     expect(screen.getByText(/no support yet/)).toBeInTheDocument()
     expect(screen.getByText('Planned the angle')).toBeInTheDocument()
@@ -81,5 +81,24 @@ describe('AgentPanel', () => {
     expect(advanceAgentRun).toHaveBeenCalledWith('run_1', { max_steps: 1, retry: true })
     expect(await screen.findByRole('alert')).toHaveTextContent('Server unavailable')
     expect(cancelAgentRun).not.toHaveBeenCalled()
+  })
+
+  it('answers questions about unsupported claims and shows evidence', async () => {
+    const questions = [{ index: 0, claim: 'We cut p99 by 40%', question: 'What backs it?' }]
+    startAgentRun.mockResolvedValue(run('waiting_for_input', {
+      pending_input: { kind: 'author_questions', questions },
+      evidence: [{ claim: 'Backpressure helps', status: 'supported', evidence: { quote: 'Saw backpressure', label: 'Your notes' } },
+        { claim: 'We cut p99 by 40%', status: 'unsupported', evidence: null, reason: 'nothing matched' }],
+    }))
+    resumeAgentRun.mockResolvedValue(run('ready_for_approval', { outcome: { grounded_rate: 1, unsupported_claims: [] } }))
+    render(<AgentPanel flow={flowWith()} />)
+    await openPanel()
+    await userEvent.click(screen.getByRole('button', { name: 'Run the agent' }))
+    const submit = await screen.findByRole('button', { name: 'Use my answers' })
+    expect(submit).toBeDisabled()
+    expect(screen.getByText(/1 of 2 claims/)).toBeInTheDocument()
+    await userEvent.type(screen.getByLabelText('We cut p99 by 40%'), 'Load test: 500ms to 300ms')
+    await userEvent.click(submit)
+    expect(resumeAgentRun).toHaveBeenCalledWith('run_1', { max_steps: 1, action: 'answer', answers: { 0: 'Load test: 500ms to 300ms' } })
   })
 })

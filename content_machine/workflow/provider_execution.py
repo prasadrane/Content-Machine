@@ -106,7 +106,7 @@ class ProviderExecution:
     def invoke(self, provider, snapshot, **kwargs):
         from content_machine.workflow import runtime
         try:
-            if provider in (runtime.generate, runtime.review, runtime.plan):
+            if provider in (runtime.generate, runtime.review, runtime.plan, runtime.research, runtime.ground):
                 result = provider(snapshot, execution=self, **kwargs)
             elif self.metered:
                 raise WorkflowError(503, 'guest_provider_unavailable',
