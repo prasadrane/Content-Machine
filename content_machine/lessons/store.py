@@ -7,13 +7,17 @@ Governance requirements (P2-F7):
 4. Cap/merge: hard cap (default 150) → merge_required signal.
 5. Never auto-append: propose() → pending; human must call approve().
 
-Embedding model: all-MiniLM-L6-v2 class (~90MB, CPU-fine).
-Loaded lazily on first propose so tests/CLI start without model download.
+Embedding model: a deterministic feature-hashing embedder (DefaultEmbedder),
+pure NumPy with no download or network call; an injected model can replace it.
+Its token hash is stable across processes (hashlib, not the salted built-in
+``hash()``), and conflict checks re-embed stored rule text instead of trusting
+stored vectors, so results do not change after a restart.
 Cosine similarity threshold: 0.8 (plan v2 §6 item 3).
 """
 
 from __future__ import annotations
 
+import hashlib
 import sqlite3
 from dataclasses import dataclass
 from typing import Optional
@@ -48,6 +52,13 @@ def _cosine(a: np.ndarray, b: np.ndarray) -> float:
     return float(np.dot(a, b) / (norm_a * norm_b))
 
 
+def _stable_bucket(word: str, dim: int) -> int:
+    """Process-independent bucket. The built-in hash() is salted per process
+    (PYTHONHASHSEED), which made stored vectors meaningless after a restart."""
+    digest = hashlib.blake2b(word.encode("utf-8"), digest_size=8).digest()
+    return int.from_bytes(digest, "big") % dim
+
+
 class DefaultEmbedder:
     """Fast deterministic token-hash embedding (pure NumPy, zero network, zero blocking)."""
     DIM = 128
@@ -55,7 +66,7 @@ class DefaultEmbedder:
     def encode(self, text: str, normalize_embeddings: bool = True) -> np.ndarray:
         vec = np.zeros(self.DIM, dtype=np.float32)
         for word in text.lower().split():
-            idx = abs(hash(word)) % self.DIM
+            idx = _stable_bucket(word, self.DIM)
             vec[idx] += 1.0
         if normalize_embeddings:
             norm = np.linalg.norm(vec)
@@ -111,14 +122,20 @@ class LessonsStore:
         return row[0]
 
     def _find_conflict(self, embedding: np.ndarray) -> Optional[int]:
-        """Return the id of the most similar active rule if cos ≥ threshold."""
+        """Return the id of the most similar active rule if cos >= threshold.
+
+        Stored rule vectors are re-derived from rule text with the current
+        model: rows written by an older embedder (or another process before the
+        stable hash) would otherwise compare against incompatible vectors.
+        """
         rows = self.db_conn.execute(
-            "SELECT id, embedding FROM lessons WHERE status='active' AND embedding IS NOT NULL"
+            "SELECT id, rule_text FROM lessons WHERE status='active'"
         ).fetchall()
+        model = self._model()
         best_sim = 0.0
         best_id = None
         for row in rows:
-            stored = np.frombuffer(row["embedding"], dtype=np.float32)
+            stored = _embed(row["rule_text"], model)
             sim = _cosine(embedding, stored)
             if sim > best_sim:
                 best_sim = sim
