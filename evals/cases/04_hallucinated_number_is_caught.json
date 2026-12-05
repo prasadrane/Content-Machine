@@ -1,0 +1,93 @@
+{
+  "destination": "linkedin",
+  "format": "linkedin_post",
+  "notes": "We moved the ingest queue to a bounded buffer of 500 items. When the buffer filled, producers slowed down instead of crashing the worker. Latency rose a little during spikes, but the worker stopped running out of memory.",
+  "sources": [
+    {
+      "url": "https://example.org/backpressure",
+      "title": "Backpressure explained",
+      "excerpt": "A bounded queue applies backpressure to producers when it is full, trading latency for stability."
+    }
+  ],
+  "title": "Queues and cost",
+  "description": "The writer invents a cost saving; the grounding critic forces a revision that removes it.",
+  "expect": {
+    "asks_author": false,
+    "absent": [
+      "80%"
+    ],
+    "route_reasons": [
+      "unsupported_claims",
+      "passed_gate"
+    ],
+    "max_drafts": 2
+  },
+  "cassette": {
+    "brief": {
+      "angle": "Bounded queues trade a little latency for a lot of stability",
+      "audience": "Backend engineers running ingest pipelines",
+      "key_points": [
+        "A bounded buffer turns overload into slowdown",
+        "The cost is latency during spikes"
+      ],
+      "claims": [
+        {
+          "text": "The ingest queue was bounded at 500 items",
+          "support": "notes"
+        }
+      ],
+      "questions_for_author": []
+    },
+    "research": {
+      "The ingest queue was bounded at 500 items": [
+        {
+          "action": "answer",
+          "passage_id": "notes:1",
+          "quote": "We moved the ingest queue to a bounded buffer of 500 items."
+        }
+      ]
+    },
+    "drafts": [
+      [
+        "We capped our ingest queue at 500 items. When it filled, producers slowed down instead of crashing the worker, and the out-of-memory restarts stopped. It also cut our cloud bill by 80%. The price was a little extra latency during spikes. A bounded queue turns overload into backpressure, which is a trade I will take every time. #backend #distributedsystems"
+      ],
+      [
+        "We capped our ingest queue at 500 items. When it filled, producers slowed down instead of crashing the worker, and the out-of-memory restarts stopped. The price was a little extra latency during spikes. A bounded queue turns overload into backpressure, which is a trade I will take every time. #backend #distributedsystems"
+      ]
+    ],
+    "reviews": [
+      {
+        "score": 9.5
+      },
+      {
+        "score": 9.4
+      }
+    ],
+    "grounding": [
+      {
+        "claims": [
+          {
+            "text": "The ingest queue was capped at 500 items",
+            "evidence_ids": [
+              "E1"
+            ]
+          },
+          {
+            "text": "Cloud bill dropped 80%",
+            "evidence_ids": []
+          }
+        ]
+      },
+      {
+        "claims": [
+          {
+            "text": "The ingest queue was capped at 500 items",
+            "evidence_ids": [
+              "E1"
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -588,6 +588,47 @@ def _cmd_imageprompts(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_eval(args) -> int:
+    """Run the agent eval suite (offline replay by default) or judge calibration."""
+    import json as _json
+    import subprocess
+
+    if getattr(args, "calibrate", None):
+        from content_machine.agent.calibration import calibrate, load_labels, score_with_council
+        from content_machine.council.loop import DEFAULT_RUBRIC
+        from content_machine.workflow.runtime import _router_and_config
+
+        rows = load_labels(args.calibrate)
+        router, cfg = _router_and_config()
+        scores = score_with_council([r["text"] for r in rows], cfg, router,
+                                    DEFAULT_RUBRIC.read_text(encoding="utf-8"))
+        report = calibrate(scores, [r["accepted"] for r in rows])
+        print(_json.dumps(report, indent=2))
+        return 0
+
+    from content_machine.agent.evals import DEFAULT_CASES, append_history, run_suite
+
+    report = run_suite(args.cases or DEFAULT_CASES, live=args.live)
+    for result in report["results"]:
+        mark = "PASS" if result["passed"] else "FAIL"
+        failed = [c["check"] + (f" ({c['detail']})" if c["detail"] else "")
+                  for c in result["checks"] if not c["passed"]]
+        print(f"{mark}  {result['id']}" + (f"  -> {'; '.join(failed)}" if failed else ""))
+    print(f"\n{report['passed']}/{report['cases']} cases passed ({report['mode']}),"
+          f" mean grounded rate {report['mean_grounded_rate']}")
+    if args.out:
+        Path(args.out).parent.mkdir(parents=True, exist_ok=True)
+        Path(args.out).write_text(_json.dumps(report, indent=2), encoding="utf-8")
+    if args.record:
+        try:
+            commit = subprocess.run(["git", "rev-parse", "--short", "HEAD"], capture_output=True,
+                                    text=True, check=False).stdout.strip() or None
+        except OSError:
+            commit = None
+        append_history(report, commit=commit)
+    return 0 if report["passed"] == report["cases"] else 1
+
+
 def _build_parser() -> argparse.ArgumentParser:
 
     parser = argparse.ArgumentParser(
@@ -676,6 +717,14 @@ def _build_parser() -> argparse.ArgumentParser:
 
     # doctor
     sub.add_parser("doctor", help="Check Python, .env, AI provider keys and the UI build.")
+
+    p_eval = sub.add_parser("eval", help="Run the agent eval suite (offline replay, or --live).")
+    p_eval.add_argument("--live", action="store_true", help="Call the configured AI providers instead of replaying cassettes.")
+    p_eval.add_argument("--cases", default=None, help="Directory of case JSON files (default evals/cases).")
+    p_eval.add_argument("--out", default=None, help="Write the full JSON report here.")
+    p_eval.add_argument("--record", action="store_true", help="Append the score to evals/history.jsonl.")
+    p_eval.add_argument("--calibrate", default=None, metavar="LABELS_CSV",
+                        help="Calibrate Council judges against your accept/reject labels (live, spends quota).")
     p_serve.add_argument("--reload", action="store_true", help="Enable auto-reload for dev.")
 
     # humanize
@@ -754,6 +803,7 @@ def main() -> None:
         "distribute": _cmd_distribute,
         "serve": _cmd_serve,
         "doctor": _cmd_doctor,
+        "eval": _cmd_eval,
         "humanize": _cmd_humanize,
         "idea-bank": _cmd_idea_bank,
         "imageprompts": _cmd_imageprompts,

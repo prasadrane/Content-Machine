@@ -1,0 +1,92 @@
+{
+  "destination": "linkedin",
+  "format": "linkedin_post",
+  "notes": "We moved the ingest queue to a bounded buffer of 500 items. When the buffer filled, producers slowed down instead of crashing the worker. Latency rose a little during spikes, but the worker stopped running out of memory.",
+  "sources": [
+    {
+      "url": "https://example.org/backpressure",
+      "title": "Backpressure explained",
+      "excerpt": "A bounded queue applies backpressure to producers when it is full, trading latency for stability."
+    }
+  ],
+  "title": "Queues, stall",
+  "description": "When a revision barely moves the score, the agent stops instead of spending quota.",
+  "expect": {
+    "asks_author": false,
+    "route_reasons": [
+      "needs_revision",
+      "stalled"
+    ],
+    "max_drafts": 2
+  },
+  "cassette": {
+    "brief": {
+      "angle": "Bounded queues trade a little latency for a lot of stability",
+      "audience": "Backend engineers running ingest pipelines",
+      "key_points": [
+        "A bounded buffer turns overload into slowdown",
+        "The cost is latency during spikes"
+      ],
+      "claims": [
+        {
+          "text": "The ingest queue was bounded at 500 items",
+          "support": "notes"
+        }
+      ],
+      "questions_for_author": []
+    },
+    "research": {
+      "The ingest queue was bounded at 500 items": [
+        {
+          "action": "answer",
+          "passage_id": "notes:1",
+          "quote": "We moved the ingest queue to a bounded buffer of 500 items."
+        }
+      ]
+    },
+    "drafts": [
+      [
+        "We capped our ingest queue at 500 items. When it filled, producers slowed down instead of crashing the worker, and the out-of-memory restarts stopped. The price was a little extra latency during spikes. A bounded queue turns overload into backpressure, which is a trade I will take every time. #backend #distributedsystems"
+      ],
+      [
+        "We capped our ingest queue at 500 items. When it filled, producers slowed down instead of crashing the worker, and the out-of-memory restarts stopped. The price was a little extra latency during spikes. A bounded queue turns overload into backpressure, which is a trade I will take every time. #backend #distributedsystems"
+      ]
+    ],
+    "reviews": [
+      {
+        "score": 8.0,
+        "actions": [
+          "Sharper hook"
+        ]
+      },
+      {
+        "score": 8.05,
+        "actions": [
+          "Sharper hook"
+        ]
+      }
+    ],
+    "grounding": [
+      {
+        "claims": [
+          {
+            "text": "The ingest queue was capped at 500 items",
+            "evidence_ids": [
+              "E1"
+            ]
+          }
+        ]
+      },
+      {
+        "claims": [
+          {
+            "text": "The ingest queue was capped at 500 items",
+            "evidence_ids": [
+              "E1"
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

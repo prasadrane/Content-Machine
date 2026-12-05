@@ -1,0 +1,69 @@
+{
+  "destination": "x",
+  "format": "x_thread",
+  "notes": "We moved the ingest queue to a bounded buffer of 500 items. When the buffer filled, producers slowed down instead of crashing the worker. Latency rose a little during spikes, but the worker stopped running out of memory.",
+  "sources": [
+    {
+      "url": "https://example.org/backpressure",
+      "title": "Backpressure explained",
+      "excerpt": "A bounded queue applies backpressure to producers when it is full, trading latency for stability."
+    }
+  ],
+  "title": "Queues thread",
+  "description": "X thread posts stay under 280 characters each.",
+  "expect": {
+    "asks_author": false,
+    "route_reasons": [
+      "passed_gate"
+    ]
+  },
+  "cassette": {
+    "brief": {
+      "angle": "Bounded queues trade a little latency for a lot of stability",
+      "audience": "Backend engineers running ingest pipelines",
+      "key_points": [
+        "A bounded buffer turns overload into slowdown",
+        "The cost is latency during spikes"
+      ],
+      "claims": [
+        {
+          "text": "The ingest queue was bounded at 500 items",
+          "support": "notes"
+        }
+      ],
+      "questions_for_author": []
+    },
+    "research": {
+      "The ingest queue was bounded at 500 items": [
+        {
+          "action": "answer",
+          "passage_id": "notes:1",
+          "quote": "We moved the ingest queue to a bounded buffer of 500 items."
+        }
+      ]
+    },
+    "drafts": [
+      [
+        "We capped our ingest queue at 500 items. Overload became slowdown instead of crashes.",
+        "The cost: a little latency during spikes. The win: no more out-of-memory restarts. Worth it."
+      ]
+    ],
+    "reviews": [
+      {
+        "score": 9.2
+      }
+    ],
+    "grounding": [
+      {
+        "claims": [
+          {
+            "text": "The ingest queue was capped at 500 items",
+            "evidence_ids": [
+              "E1"
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}
