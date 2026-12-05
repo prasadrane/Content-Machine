@@ -14,7 +14,8 @@ verified against code, it is stated as such. Numbers come from code and
 
 Content Machine is a local-first modular monolith with a REST API and a single-page
 UI. One FastAPI process hosts the API, the subsystem logic (Oracle, Council,
-Humanize, Distribution, Lessons, Profile, Interview, ASR, Imaging), and —
+Humanize, Distribution, Lessons, Profile, Interview, ASR, Imaging), the
+LangGraph editorial agent and its feedback loop (section 7.4), and —
 when a UI build exists — the static SPA bundle itself
 ([api/app.py](content_machine/api/app.py), `_UI_DIST` mount and SPA fallback route).
 There is no separate worker tier, no service mesh, and no message broker; subsystems
@@ -174,7 +175,7 @@ route or UI tab — grep of `content_machine/`, `tests/`, `ui/src/` shows only
   [api/index.py](api/index.py) and [content_machine/api/rate_limit.py](content_machine/api/rate_limit.py).
 - **CLI entry point**: [content_machine/\_\_main\_\_.py](content_machine/__main__.py)
   (`oracle`, `council`, `transcribe`, `lessons`, `distribute`, `serve`,
-  `humanize`, `idea-bank`, `imageprompts`). CLI and API share wiring factories in
+  `doctor`, `eval`, `mcp`, `humanize`, `idea-bank`, `imageprompts`). CLI and API share wiring factories in
   [content_machine/bootstrap.py](content_machine/bootstrap.py).
 - **Persistence**: [content_machine/storage/](content_machine/storage/) —
   `db.py` (schema, connect, audit log, feed caches), `paths.py` (home tree, seed
@@ -189,9 +190,15 @@ route or UI tab — grep of `content_machine/`, `tests/`, `ui/src/` shows only
   lessons; [knowledge/provider.py](content_machine/knowledge/provider.py) assembles
   editorial context from runtime copies plus the lessons DB.
 - **Frozen rubric**: [council/rubric_v1.md](council/rubric_v1.md).
-- **Tests**: [tests/](tests/) — 29 `test_*.py` files; counted by `grep -c "def test_"`:
-  396 backend test functions (matches the README badge). UI: 86 vitest
-  `it(`/`test(` occurrences under [ui/src/](ui/src/).
+- **Agent**: [content_machine/agent/](content_machine/agent/) (graph, policy,
+  brief, material, research, grounding, runner, storage, routes, evals,
+  calibration), [content_machine/feedback/](content_machine/feedback/) (results
+  store, vision, performance memory, routes) and
+  [content_machine/mcp_server.py](content_machine/mcp_server.py).
+- **Tests**: [tests/](tests/) — about 110 `test_*.py` files and roughly a
+  thousand backend test functions; the exact counts are in CI output rather than
+  pinned here, because they change with every PR. UI tests live beside
+  components under [ui/src/](ui/src/).
   Live checks are opt-in and excluded from collection
   ([tests/live_council_smoke.py](tests/live_council_smoke.py) does not match
   `test_*.py`; `CONTENT_MACHINE_LIVE=1` gate per [docs/testing.md](docs/testing.md)).
@@ -330,6 +337,42 @@ sequenceDiagram
   one request (e.g. a council run) survives only while that instance lives. This is
   stated in [docs/deployment.md](docs/deployment.md) ("ephemeral state") and follows
   from the two lines above; no repo mechanism persists demo state between instances.
+
+### 7.4 Editorial agent run
+
+A run is one LangGraph `StateGraph` execution per content item
+([agent/graph.py](content_machine/agent/graph.py)), checkpointed to
+`CONTENT_MACHINE_HOME/agent_checkpoints.sqlite` and advanced a few super-steps
+per HTTP request ([agent/runner.py](content_machine/agent/runner.py)) so it fits
+a serverless request limit and survives restarts.
+
+1. `plan` turns the frozen item version into a typed `ContentBrief`; past
+   results from [feedback/performance.py](content_machine/feedback/performance.py)
+   go in as context, never as rules.
+2. `brief_gate` pauses with `interrupt()`; the author approves, edits or cancels
+   through `POST /api/workflow/agent/runs/{id}/resume`.
+3. `research_claim` fans out with `Send`, one researcher per claim (max 6, at
+   most 3 concurrently). Each uses the deterministic BM25 `search_material` tool
+   and must return a verbatim quote that code finds in the cited passage
+   ([agent/material.py](content_machine/agent/material.py)).
+4. `author_gate` asks the author about claims nothing supports; answers become
+   evidence of kind `author`.
+5. `draft` runs the existing `generate` workflow operation with only verified
+   evidence; `review` (Council) and `ground` (grounding critic, evidence ids
+   checked in code) run in parallel and join at `route`.
+6. `route` applies [agent/policy.py](content_machine/agent/policy.py): unsupported
+   claims force a revision; otherwise stop on the gate, the revision cap, a stall
+   or no actionable notes. `finish` leaves the item at "ready for approval".
+
+Invariants: every model step goes through the workflow operation layer
+(idempotent request ids `agent:{run}:a{attempt}:{step}`, metered provider
+execution, frozen versions); runs hold a lease (409 `run_busy` on concurrent
+advance); the agent has no path to approve, export or schedule. The MCP server
+([mcp_server.py](content_machine/mcp_server.py)) is a thin HTTP client of the
+same loopback API and exposes no approval or publishing tools. The offline eval
+suite ([agent/evals.py](content_machine/agent/evals.py), `evals/cases/`) replays
+recorded model outputs through this graph in CI. Hosted mode returns
+`503 agent_unavailable_hosted` until a Postgres checkpointer exists.
 
 ## 8. Data Architecture
 
