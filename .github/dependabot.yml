@@ -1,0 +1,23 @@
+# Weekly dependency update PRs. requirements.txt uses >= pins, so new
+# releases reach fresh installs (and Vercel) immediately; these PRs plus the
+# scheduled CI run surface breakage before users hit it (see the Nov 9
+# FastAPI break fixed in #4).
+version: 2
+updates:
+  - package-ecosystem: pip
+    directory: "/"
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+  - package-ecosystem: npm
+    directory: "/ui"
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    groups:
+      ui-dev-dependencies:
+        dependency-type: development
+  - package-ecosystem: github-actions
+    directory: "/"
+    schedule:
+      interval: monthly

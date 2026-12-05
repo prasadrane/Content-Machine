@@ -7,6 +7,10 @@ on:
       - "fix/**"
       - "feat/**"
   pull_request:
+  schedule:
+    # Weekly run against the newest dependency releases (>= pins).
+    - cron: "17 13 * * 1"
+  workflow_dispatch:
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -15,11 +19,16 @@ concurrency:
 jobs:
   backend:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # 3.11 is the supported floor; 3.13 matches current local installs.
+        python-version: ["3.11", "3.13"]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.11"
+          python-version: ${{ matrix.python-version }}
           cache: pip
       - name: Install dependencies
         run: |
