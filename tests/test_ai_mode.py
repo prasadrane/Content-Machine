@@ -76,3 +76,35 @@ def test_falls_back_to_relay_with_its_own_model_names(monkeypatch, failure):
     assert router.complete([cfg.models.writer], "hi") == "from-relay"
     assert groq.calls == ["llama-3.3-70b-versatile"]
     assert relay.calls == ["qwen3.8-max"]
+
+
+def test_doctor_reports_missing_provider_and_exits_nonzero(capsys):
+    from content_machine.__main__ import _cmd_doctor
+
+    assert _cmd_doctor(None) == 1
+    out = capsys.readouterr().out
+    assert "[!!] AI provider" in out and "GROQ_API_KEY" in out
+
+
+def test_doctor_shows_free_chain_without_secret_values(monkeypatch, capsys):
+    from content_machine import diagnostics
+
+    monkeypatch.setenv("GROQ_API_KEY", "gsk-very-secret")
+    monkeypatch.setattr(diagnostics, "UI_INDEX", diagnostics.REPO_ROOT / "README.md")
+    status = diagnostics.ai_status()
+    assert status["active"] == "free" and status["ready"] and status["free_providers"] == ["groq"]
+    rows = dict((label, (ok, detail)) for label, ok, detail in diagnostics.checks())
+    assert rows["AI provider"][0] is True
+    assert "groq" in rows["AI provider"][1]
+    assert "gsk-very-secret" not in repr(rows)
+
+
+def test_meta_reports_ai_readiness_locally(monkeypatch):
+    from fastapi.testclient import TestClient
+    from content_machine.api.app import app
+
+    monkeypatch.setenv("GROQ_API_KEY", "gsk-test")
+    monkeypatch.delenv("CONTENT_MACHINE_DEPLOYMENT_MODE", raising=False)
+    monkeypatch.delenv("VERCEL", raising=False)
+    body = TestClient(app).get("/api/meta").json()
+    assert body["llm"] == "free" and body["ai_ready"] is True and body["ai_providers"] == ["groq"]
