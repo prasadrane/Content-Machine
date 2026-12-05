@@ -11,6 +11,7 @@ from __future__ import annotations
 import json
 import math
 import re
+import time
 from typing import Any
 
 import httpx
@@ -19,6 +20,19 @@ from pydantic import BaseModel, ValidationError
 from .base import ModelError, ProviderError, ProviderRejected
 
 MAX_RESPONSE_BYTES = 1_000_000
+# Free tiers rate-limit per minute. A short Retry-After is cheaper to wait out
+# than failing over; a long one means move on to the next provider.
+MAX_RETRY_AFTER_S = 10.0
+MAX_RATE_LIMIT_RETRIES = 2
+
+
+def _retry_after_s(resp) -> float | None:
+    raw = resp.headers.get("retry-after")
+    try:
+        value = float(raw) if raw is not None else None
+    except ValueError:
+        return None  # HTTP-date form: treat as long
+    return value if value is not None and math.isfinite(value) and value >= 0 else None
 _THINK = re.compile(r"<think>.*?</think>", re.S | re.I)
 _FENCE = re.compile(r"```(?:json)?\s*(\{.*\})\s*```", re.S)
 _OBJECT = re.compile(r"\{.*\}", re.S)
@@ -73,6 +87,7 @@ class OpenAICompatibleAdapter:
         self._timeout_s = float(timeout_s)
         self._headers = dict(extra_headers or {})
         self._transport = transport  # test seam only
+        self._sleep = time.sleep  # test seam only
 
     def complete(
         self,
@@ -104,12 +119,25 @@ class OpenAICompatibleAdapter:
         if kw.get("temperature") is not None:
             payload["temperature"] = kw["temperature"]
         headers = {"Authorization": f"Bearer {self._key}", "Accept": "application/json", **self._headers}
-        try:
-            with httpx.Client(transport=self._transport, trust_env=False,
-                              follow_redirects=False, timeout=timeout_s) as client:
-                resp = client.post(self._url, json=payload, headers=headers)
-        except httpx.HTTPError:
-            raise ProviderError(f"{self.name} network error") from None
+        deadline = time.monotonic() + timeout_s
+        retries = 0
+        while True:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise ProviderError(f"{self.name} request timed out")
+            try:
+                with httpx.Client(transport=self._transport, trust_env=False,
+                                  follow_redirects=False, timeout=remaining) as client:
+                    resp = client.post(self._url, json=payload, headers=headers)
+            except httpx.HTTPError:
+                raise ProviderError(f"{self.name} network error") from None
+            wait = _retry_after_s(resp) if resp.status_code == 429 else None
+            if (wait is not None and wait <= MAX_RETRY_AFTER_S and retries < MAX_RATE_LIMIT_RETRIES
+                    and time.monotonic() + wait < deadline - 1.0):
+                retries += 1
+                self._sleep(wait)
+                continue
+            break
         status = resp.status_code
         if status in (401, 403, 408, 429) or status >= 500:
             raise ProviderRejected(f"{self.name} request unavailable (HTTP {status})")

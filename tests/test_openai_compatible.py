@@ -112,3 +112,50 @@ def test_rejects_insecure_or_blank_configuration():
 def test_timeout_override_must_be_positive():
     with pytest.raises(ValueError):
         adapter(reply("x")).complete("m", "q", timeout_s=0)
+
+
+def _rate_limited_then(content, retry_after="2", times=1):
+    calls = {"n": 0}
+
+    def handler(request):
+        calls["n"] += 1
+        if calls["n"] <= times:
+            return httpx.Response(429, headers={"retry-after": retry_after}, json={})
+        return httpx.Response(200, json={"choices": [{"message": {"content": content}}]})
+    return handler, calls
+
+
+def test_short_retry_after_is_waited_out():
+    handler, calls = _rate_limited_then("ok")
+    a = adapter(handler)
+    slept = []
+    a._sleep = slept.append
+    assert a.complete("m", "q") == "ok"
+    assert calls["n"] == 2 and slept == [2.0]
+
+
+@pytest.mark.parametrize("retry_after", ["60", "Wed, 21 Oct 2026 07:28:00 GMT", None])
+def test_long_or_unknown_retry_after_fails_over_immediately(retry_after):
+    handler, calls = _rate_limited_then("ok", retry_after=retry_after or "")
+    a = adapter(handler)
+    a._sleep = lambda s: pytest.fail("should not sleep")
+    with pytest.raises(ProviderRejected):
+        a.complete("m", "q")
+    assert calls["n"] == 1
+
+
+def test_rate_limit_retries_are_bounded():
+    handler, calls = _rate_limited_then("ok", times=5)
+    a = adapter(handler)
+    a._sleep = lambda s: None
+    with pytest.raises(ProviderRejected):
+        a.complete("m", "q")
+    assert calls["n"] == 3
+
+
+def test_wait_never_exceeds_the_call_timeout():
+    handler, calls = _rate_limited_then("ok", retry_after="5")
+    a = adapter(handler, timeout_s=3)
+    a._sleep = lambda s: pytest.fail("should not sleep past the deadline")
+    with pytest.raises(ProviderRejected):
+        a.complete("m", "q")
