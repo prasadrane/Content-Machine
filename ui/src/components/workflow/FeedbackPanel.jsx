@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { BarChart3, ThumbsDown, ThumbsUp } from 'lucide-react'
-import { addMetrics, confirmReadings, getFeedback, ratePost, readScreenshot } from '../../api/feedback'
+import { addMetrics, confirmReadings, getFeedback, ratePost, readScreenshot, syncBufferResults } from '../../api/feedback'
 
 // Results feed the agent's planning for your next post. Screenshot readings are
 // shown for you to correct; nothing is stored as a result until you confirm it.
@@ -65,6 +65,8 @@ export default function FeedbackPanel({ itemId }) {
       <button className="cm-button cm-button-secondary" aria-label="Rate down" disabled={busy}
         onClick={() => run(() => ratePost(itemId, { target: 'post', value: -1 }))}><ThumbsDown size={16} aria-hidden="true" /></button>
     </div>
+    <button className="cm-button cm-button-secondary" disabled={busy}
+      onClick={() => run(() => syncBufferResults(itemId))}>Pull results from Buffer</button>
     <label className="block"><span className="cm-label">Read numbers from an analytics screenshot</span>
       <input type="file" accept="image/png,image/jpeg,image/webp" disabled={busy}
         onChange={event => event.target.files?.[0] && upload(event.target.files[0])} /></label>

@@ -112,7 +112,15 @@ reads confirmed events only:
   angle for each post and the **edit similarity** between the agent's final
   draft and the version you approved (1.0 means approved unchanged).
 
+When a post was scheduled through Buffer, **Pull results from Buffer** fetches
+Buffer's post metrics (impressions, reach, reactions, comments, reposts, shares,
+clicks, engagement rate) for each scheduled post and stores them as confirmed
+results, once per Buffer refresh. This needs a personal Buffer API key with the
+`insightsRead` scope; Buffer refreshes metrics about daily and stops 30 days
+after sending.
+
 API (under `/api/workflow/feedback`): `GET /items/{id}`, `POST /items/{id}/rating`,
+`POST /items/{id}/buffer-sync`,
 `POST /items/{id}/metrics`, `POST /items/{id}/screenshot` (multipart `file`),
 `POST /batches/{batch_id}/confirm`, `GET /summary`.
 

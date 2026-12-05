@@ -62,6 +62,18 @@ def channels(principal: Principal = Depends(resolve_principal)):
     return {"configured": True, "channels": [c.as_json() for c in found]}
 
 
+def _remember(conn, principal, item_id, version_id, channel, done) -> None:
+    """Keep the Buffer post id so results can be pulled later; never fails a schedule."""
+    try:
+        from content_machine.feedback.storage import record_scheduled_post
+        if done.get("post_id"):
+            record_scheduled_post(conn, principal, item_id, version_id, channel_id=channel.id,
+                                  service=channel.service, buffer_post_id=done["post_id"],
+                                  due_at=done.get("due_at"))
+    except Exception:  # noqa: BLE001 - scheduling already succeeded; results sync is optional
+        pass
+
+
 @router.post("/items/{item_id}/exports/{version_id}/buffer")
 def schedule(
     item_id: str,
@@ -98,6 +110,7 @@ def schedule(
             done = client.schedule(channel, approved.segments[0], payload.mode, payload.due_at)
             results.append({"channel_id": cid, "channel": channel.name, "service": channel.service,
                             "ok": True, **done})
+            _remember(conn, principal, item_id, approved.version_id, channel, done)
         except buffer.BufferError as error:
             results.append({"channel_id": cid, "channel": channel.name, "service": channel.service,
                             "ok": False, "error": str(error)})

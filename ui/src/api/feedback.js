@@ -11,6 +11,7 @@ export const ratePost = (itemId, body) => fetchJson(`${itemPath(itemId)}/rating`
 export const addMetrics = (itemId, metrics) => fetchJson(`${itemPath(itemId)}/metrics`, { method: 'POST', body: { metrics } })
 export const confirmReadings = (batchId, values) =>
   fetchJson(`${base}/batches/${encodeURIComponent(batchId)}/confirm`, { method: 'POST', body: { values } })
+export const syncBufferResults = itemId => fetchJson(`${itemPath(itemId)}/buffer-sync`, { method: 'POST', body: {} })
 export const getFeedbackSummary = () => fetchJson(`${base}/summary`)
 
 export async function readScreenshot(itemId, file) {

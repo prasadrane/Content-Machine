@@ -118,6 +118,38 @@ def confirm(batch_id: str, payload: ConfirmRequest, principal: Principal = Depen
     return {"confirmed": events, **(_view(conn, principal, item_id) if item_id else {})}
 
 
+@router.post("/items/{item_id}/buffer-sync")
+def buffer_sync(item_id: str, principal: Principal = Depends(resolve_principal),
+                conn: sqlite3.Connection = Depends(get_workflow_connection)):
+    """Pull Buffer's metrics for this item's scheduled posts into confirmed results."""
+    from content_machine.publishing import buffer
+
+    get_item(conn, principal, item_id)
+    posts = storage.scheduled_posts(conn, principal, item_id)
+    if not posts:
+        raise WorkflowError(409, "nothing_scheduled", "Schedule this post with Buffer first, then pull its results.")
+    if not buffer.configured():
+        raise WorkflowError(409, "buffer_not_configured", str(buffer.BufferNotConfigured()))
+    client = buffer.BufferClient.from_env()
+    pulled = []
+    for post in posts:
+        try:
+            data = buffer.post_metrics(client, post["buffer_post_id"])
+        except buffer.BufferError as error:
+            pulled.append({"channel_id": post["channel_id"], "ok": False, "error": str(error)})
+            continue
+        batch = f"buffer:{post['buffer_post_id']}:{data['updated_at'] or 'none'}"
+        fresh = bool(data["metrics"]) and not storage.has_batch(conn, principal, batch)
+        if fresh:
+            for name, value in data["metrics"].items():
+                storage.record(conn, principal, item_id, source="buffer", metric=name, value=value,
+                               confirmed=True, version_id=post["version_id"], batch_id=batch,
+                               note=storage.as_note({"service": post["service"]}))
+        pulled.append({"channel_id": post["channel_id"], "service": post["service"], "ok": True,
+                       "metrics": data["metrics"], "updated_at": data["updated_at"], "new": fresh})
+    return {"pulled": pulled, **_view(conn, principal, item_id)}
+
+
 @router.get("/summary")
 def summary(request: Request, principal: Principal = Depends(resolve_principal),
             conn: sqlite3.Connection = Depends(get_workflow_connection)):

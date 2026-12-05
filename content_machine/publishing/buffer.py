@@ -32,6 +32,13 @@ _CREATE = """mutation CreatePost($input: CreatePostInput!) {
 }"""
 
 
+_POST_ID = __import__("re").compile(r"^[A-Za-z0-9_-]{1,64}$")
+# Buffer's normalized metric types -> Content Machine metric names.
+METRIC_MAP = {"impressions": "impressions", "reach": "reach", "reactions": "reactions",
+              "comments": "comments", "reposts": "reposts", "shares": "shares", "clicks": "clicks",
+              "engagementrate": "engagement_rate", "viewers": "video_views"}
+
+
 class BufferError(Exception):
     """A Buffer request failed; the message is safe to show (no key)."""
 
@@ -136,6 +143,30 @@ class BufferClient:
             raise BufferError(f"Buffer did not schedule the post: {str(data.get('message') or 'no reason given')[:200]}",
                               status=422)
         return {"post_id": str(post.get("id")), "due_at": post.get("dueAt"), "status": post.get("status")}
+
+
+def _metrics_query(post_id: str) -> str:
+    # The id is inlined after strict validation, so no variable type has to be guessed.
+    return ("query PostMetrics { post(input: { id: \"%s\" }) "
+            "{ id status metrics { type name value unit } metricsUpdatedAt } }" % post_id)
+
+
+def post_metrics(client: "BufferClient", post_id: str) -> dict:
+    """Metrics Buffer reports for one sent post (needs a key with insightsRead).
+
+    Returns {'metrics': {name: value}, 'updated_at': str | None, 'status': str}.
+    Buffer refreshes metrics about daily and stops 30 days after sending.
+    """
+    if not isinstance(post_id, str) or not _POST_ID.match(post_id):
+        raise ValueError("invalid Buffer post id")
+    post = client._graphql(_metrics_query(post_id)).get("post") or {}
+    metrics = {}
+    for metric in post.get("metrics") or []:
+        name = METRIC_MAP.get(str(metric.get("type") or "").replace("_", "").lower())
+        value = metric.get("value")
+        if name and isinstance(value, (int, float)) and not isinstance(value, bool) and value >= 0:
+            metrics[name] = float(value)
+    return {"metrics": metrics, "updated_at": post.get("metricsUpdatedAt"), "status": post.get("status")}
 
 
 def utc_iso(value: datetime | None) -> str:
