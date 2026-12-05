@@ -2,6 +2,7 @@ import ArtifactEditor from './ArtifactEditor'
 import ReviewStatus from './ReviewStatus'
 import AIWorkflowPanel from './AIWorkflowPanel'
 import IdeaContextFields from './IdeaContextFields'
+import AgentPanel from './AgentPanel'
 
 export default function DraftStage({ flow, isActive }) {
   return <section className="cm-panel space-y-5">
@@ -14,6 +15,7 @@ export default function DraftStage({ flow, isActive }) {
     </details>
     <ReviewStatus flow={flow} />
     <AIWorkflowPanel flow={flow} />
+    <AgentPanel flow={flow} />
     <div className="cm-page-actions">
       <button className="cm-button cm-button-secondary" disabled={flow.busy || !flow.dirty} onClick={flow.save}>Save draft</button>
       <button className="cm-button cm-button-primary" disabled={flow.busy || !flow.draft.artifact.segments.some(text => text.trim())}

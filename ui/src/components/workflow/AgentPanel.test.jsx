@@ -1,0 +1,85 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { render, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import AgentPanel from './AgentPanel'
+import { advanceAgentRun, cancelAgentRun, resumeAgentRun, startAgentRun } from '../../api/agent'
+
+vi.mock('../../api/agent', () => ({
+  startAgentRun: vi.fn(), advanceAgentRun: vi.fn(), resumeAgentRun: vi.fn(), cancelAgentRun: vi.fn(),
+}))
+
+const brief = {
+  angle: 'Bounded queues trade latency for stability', audience: 'Backend engineers',
+  key_points: ['Backpressure protects downstream'],
+  claims: [{ text: 'We cut p99 by 40%', support: 'missing' }], questions_for_author: ['Where did you see it?'],
+}
+const run = (status, extra = {}) => ({ run: { run_id: 'run_1', status, error: null, attempt: 0 }, brief, events: [],
+  composites: [], outcome: null, pending_input: null, ...extra })
+const flowWith = (overrides = {}) => ({
+  item: { item_id: 'item_1' }, busy: false, dirty: false, open: vi.fn(),
+  draft: { context: { notes: 'Saw backpressure', sources: [] }, artifact: { segments: [] } }, ...overrides,
+})
+const openPanel = () => userEvent.click(screen.getByText(/let the agent draft it/i))
+
+beforeEach(() => vi.resetAllMocks())
+
+describe('AgentPanel', () => {
+  it('needs saved material before it can start', async () => {
+    render(<AgentPanel flow={flowWith({ dirty: true })} />)
+    await openPanel()
+    expect(screen.getByRole('button', { name: 'Run the agent' })).toBeDisabled()
+    expect(screen.getByText(/save your draft first/i)).toBeInTheDocument()
+  })
+
+  it('advances until the brief pause, then approves the brief', async () => {
+    startAgentRun.mockResolvedValue(run('running'))
+    advanceAgentRun.mockResolvedValueOnce(run('waiting_for_input', {
+      pending_input: { kind: 'approve_brief', brief },
+      events: [{ seq: 1, node: 'plan', kind: 'step', data: { summary: 'Planned the angle' } }],
+    }))
+    resumeAgentRun.mockResolvedValue(run('ready_for_approval', {
+      events: [{ seq: 2, node: 'draft', kind: 'step', data: { summary: 'Wrote draft 1' } }],
+    }))
+    const flow = flowWith()
+    render(<AgentPanel flow={flow} />)
+    await openPanel()
+    await userEvent.click(screen.getByRole('button', { name: 'Run the agent' }))
+    expect(startAgentRun).toHaveBeenCalledWith('item_1', { auto_approve_brief: false })
+    expect(await screen.findByRole('button', { name: 'Approve brief' })).toBeInTheDocument()
+    expect(screen.getByText(/no support yet/)).toBeInTheDocument()
+    expect(screen.getByText('Planned the angle')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Approve brief' }))
+    expect(resumeAgentRun).toHaveBeenCalledWith('run_1', { max_steps: 1, action: 'approve' })
+    expect(await screen.findByText(/ready for your approval/i)).toBeInTheDocument()
+    await waitFor(() => expect(flow.open).toHaveBeenCalledWith('item_1'))
+  })
+
+  it('edits the brief before drafting', async () => {
+    startAgentRun.mockResolvedValue(run('waiting_for_input', { pending_input: { kind: 'approve_brief', brief } }))
+    resumeAgentRun.mockResolvedValue(run('cancelled'))
+    render(<AgentPanel flow={flowWith()} />)
+    await openPanel()
+    await userEvent.click(screen.getByRole('button', { name: 'Run the agent' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Edit brief' }))
+    const angle = screen.getByLabelText('Angle')
+    await userEvent.clear(angle)
+    await userEvent.type(angle, 'Queues are a product decision')
+    await userEvent.click(screen.getByRole('button', { name: 'Use this brief' }))
+    expect(resumeAgentRun.mock.calls[0][1].action).toBe('edit')
+    expect(resumeAgentRun.mock.calls[0][1].brief.angle).toBe('Queues are a product decision')
+  })
+
+  it('offers a retry after a failure and reports request errors', async () => {
+    startAgentRun.mockResolvedValue(run('failed', { run: { run_id: 'run_1', status: 'failed', attempt: 1,
+      error: { detail: 'AI drafting is unavailable.' } } }))
+    advanceAgentRun.mockRejectedValue(new Error('Server unavailable'))
+    render(<AgentPanel flow={flowWith()} />)
+    await openPanel()
+    await userEvent.click(screen.getByRole('button', { name: 'Run the agent' }))
+    expect(await screen.findByText(/AI drafting is unavailable/)).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: /retry from where it stopped/i }))
+    expect(advanceAgentRun).toHaveBeenCalledWith('run_1', { max_steps: 1, retry: true })
+    expect(await screen.findByRole('alert')).toHaveTextContent('Server unavailable')
+    expect(cancelAgentRun).not.toHaveBeenCalled()
+  })
+})

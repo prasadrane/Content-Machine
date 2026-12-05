@@ -102,6 +102,7 @@ Content-Machine/
   - Burstiness measurement: sentence-length standard deviation computed and reported per output as `burstiness_score`.
 - **Cross-Channel Distribution**: Transforms approved anchor posts into platform-native X/Twitter threads, spoken short-form video scripts (with `[Visual Cue]` and `[Camera Zoom]` markers), and newsletter digests.
 - **Governed Lessons Store**: Editorial rules extracted from draft-vs-published diffs stay `pending` until a human approves them; rules typed by the operator are activated directly. Conflicting rules are flagged by embedding similarity.
+- **Editorial agent runs** (local mode): one durable LangGraph run per workflow item plans a brief, pauses for your approval, drafts, gets a Council review and revises under a code-owned routing policy, one step per request. It stops at "ready for your approval" and never approves or publishes. See [docs/agent.md](docs/agent.md).
 
 ## Engineering Highlights
 
@@ -243,6 +244,7 @@ python -m content_machine imageprompts "path/to/Prasad Windmill Idea Bank.xlsx" 
 
 ## Documentation
 
+- [docs/agent.md](docs/agent.md) — editorial agent runs: LangGraph graph, statuses, API
 - [ARCHITECTURE.md](ARCHITECTURE.md) — subsystem deep-dive, data flow, state model
 - [docs/testing.md](docs/testing.md) — test scope, offline guarantees, how to run
 - [docs/deployment.md](docs/deployment.md) — local and Vercel demo deployment
