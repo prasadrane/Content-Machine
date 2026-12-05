@@ -91,6 +91,9 @@ Content-Machine/
 Be aware of the local deployment realities before running code or suggesting modifications:
 
 ### 1. Model Gateway & Auth
+- **Default: free providers.** With any of `GROQ_API_KEY`, `GEMINI_API_KEY`, `OPENROUTER_API_KEY` or `CLOUDFLARE_ACCOUNT_ID`+`CLOUDFLARE_API_TOKEN` set, `load_config()` switches every model role to the `free-strong` / `free-fast` aliases and `bootstrap.make_router()` tries the free providers in `router/free_providers.py` `REGISTRY` order, falling through on rate limits and bad output. Groq and OpenRouter use `router/openai_compatible.py`. `CONTENT_MACHINE_AI=auto|free|relay` controls this; `python -m content_machine doctor` shows which path is active.
+- **Hosted guests** are metered and may only dispatch to providers with `guest_allowed=True` (Cloudflare, Gemini); others are skipped before any budget reservation.
+- **Optional paid relay** (kept as the last-resort fallback in free mode, or the only route with `CONTENT_MACHINE_AI=relay`):
 - **Route**: Model requests route through a custom relay (`token_plan_relay`) implementing the Anthropic Messages protocol at `/apps/anthropic`.
 - **Authentication Header**: Uses Bearer token via `ANTHROPIC_AUTH_TOKEN` (read from env or config). `ANTHROPIC_API_KEY` in env is often a placeholder and will fail with 401 if passed as `x-api-key`.
 - **Allowed Models**: Only specific models are active on the relay:
@@ -189,7 +192,14 @@ npm run build
 # Compiles SPA to ui/dist, which is served statically by FastAPI
 ```
 
-### 4. CLI Subcommands
+### 4. Setup check & publishing
+```powershell
+python -m content_machine doctor   # Python, .env, AI provider, Workflow tab, UI build
+```
+- `serve` fills `CONTENT_MACHINE_WORKFLOW_MODE=trusted_local` and `CONTENT_MACHINE_LOCAL_OWNER_ID` when unset on a non-hosted machine (`diagnostics.local_defaults`).
+- Buffer scheduling (`publishing/buffer.py`, `workflow/buffer_routes.py`) is opt-in via `BUFFER_API_KEY`, trusted-local only, and sends only the server-loaded approved export. Never add a path that posts unapproved text or posts without an explicit user action.
+
+### 5. CLI Subcommands
 ```powershell
 # Ingest and score ideas from developer RSS feeds
 python -m content_machine oracle --rss https://dev.to/feed --no-persist

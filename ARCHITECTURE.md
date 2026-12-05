@@ -82,8 +82,9 @@ flowchart LR
   SYS --> RSS[RSS/Atom feeds]
   SYS --> GH[GitHub REST API]
   SYS --> LI[LinkedIn Voyager API]
-  SYS --> RELAY[Anthropic-protocol relay]
-  SYS --> GEM[Gemini API]
+  SYS --> FREE[Free LLM tiers: Groq, OpenRouter, Gemini, Cloudflare]
+  SYS --> RELAY[Optional Anthropic-protocol relay]
+  SYS --> BUF[Buffer API, opt-in]
   SYS --> XLSX[Local Idea Bank xlsx]
   VC[Vercel hosting demo] --> SYS
 ```
@@ -107,6 +108,14 @@ Each external system was verified in code:
   [config.json](config.json)). "Token Plan relay" is the configured name; the actual
   endpoint is operator-supplied environment, so this document does not characterize it
   beyond "Anthropic-protocol compatible".
+- **Free LLM providers (default)** — [router/free_providers.py](content_machine/router/free_providers.py)
+  registry: Cloudflare Workers AI, Gemini, Groq and OpenRouter (the last two via
+  [router/openai_compatible.py](content_machine/router/openai_compatible.py)). Used for
+  every model role whenever any of their keys is set (`CONTENT_MACHINE_AI=auto`); the
+  relay below then becomes the last-resort fallback.
+- **Buffer API (opt-in)** — [publishing/buffer.py](content_machine/publishing/buffer.py),
+  `https://api.buffer.com` GraphQL with `BUFFER_API_KEY`; trusted-local only, schedules
+  the approved export ([workflow/buffer_routes.py](content_machine/workflow/buffer_routes.py)).
 - **Gemini API** — [router/gemini.py](content_machine/router/gemini.py) POSTs to
   `generativelanguage.googleapis.com/v1beta/.../generateContent` with `GEMINI_API_KEY`.
 - **Idea Bank workbook** — [connectors/idea_bank.py](content_machine/connectors/idea_bank.py)
@@ -476,7 +485,8 @@ What exists:
   items, connector errors, council iterations, storage init
   (db.py `log_event` and the writers listed in section 8).
 - **HTTP probes**: `GET /api/health` (`{"status": "ok"}`) and
-  `GET /api/meta` (`{"demo_mode": bool, "llm": "gemini"|"relay"}`), consumed by
+  `GET /api/meta` (`{"demo_mode": bool, "llm": "gemini"|"free"|"relay", "ai_ready": bool}`,
+  plus `ai_providers` names when not hosted), consumed by
   [ui/src/app/useServerHealth.js](ui/src/app/useServerHealth.js) and
   [ui/src/components/DemoBanner.jsx](ui/src/components/DemoBanner.jsx).
 - **CLI progress callbacks** for oracle scans (fetch/dedup/score events printed by
