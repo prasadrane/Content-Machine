@@ -393,8 +393,9 @@ def _cmd_doctor(args: argparse.Namespace) -> int:
 def _cmd_serve(args: argparse.Namespace) -> int:
     """Launch the FastAPI backend with uvicorn."""
     import uvicorn
-    from content_machine.diagnostics import ai_status, describe_ai
+    from content_machine.diagnostics import ai_status, apply_local_defaults, describe_ai
 
+    apply_local_defaults()  # Workflow tab works locally without extra env setup
     status = ai_status()
     print(describe_ai(status))
     if not status["ready"]:
