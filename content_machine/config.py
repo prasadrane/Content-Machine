@@ -87,6 +87,12 @@ class AppConfig(BaseModel):
     models: ModelsConfig = Field(default_factory=ModelsConfig)
     thresholds: ThresholdsConfig = Field(default_factory=ThresholdsConfig)
     rss_feeds: list[FeedConfig] = Field(default_factory=list)
+    # Set by load_config(), never read from config.json:
+    # "relay" = routes/models exactly as configured; "free" = free providers
+    # first (see router/free_providers.py), relay routes kept as a fallback.
+    ai_mode: str = Field(default="relay", exclude=True)
+    # free-strong/free-fast -> the configured relay model, for the fallback.
+    relay_model_map: dict[str, str] = Field(default_factory=dict, exclude=True)
 
 
 
@@ -111,9 +117,49 @@ def _apply_demo_overrides(cfg: "AppConfig") -> "AppConfig":
     return cfg
 
 
+AI_MODE_ENV = "CONTENT_MACHINE_AI"
+
+
+def ai_mode_setting() -> str:
+    """CONTENT_MACHINE_AI: 'auto' (default), 'free' or 'relay'."""
+    import os
+
+    value = (os.environ.get(AI_MODE_ENV) or "auto").strip().lower()
+    return value if value in {"auto", "free", "relay"} else "auto"
+
+
+def _apply_free_overrides(cfg: "AppConfig") -> "AppConfig":
+    """Prefer free providers; keep configured relay routes as a paid fallback.
+
+    'auto' switches only when at least one free provider has credentials, so an
+    existing relay-only setup keeps working unchanged. 'relay' never switches.
+    """
+    mode = ai_mode_setting()
+    if mode == "relay":
+        return cfg
+    from content_machine.router.free_providers import FAST, STRONG, apply_free_models, free_ai_available
+
+    if mode == "auto" and not free_ai_available():
+        return cfg
+    cfg.relay_model_map = {STRONG: cfg.models.writer, FAST: cfg.models.scanner}
+    apply_free_models(cfg)
+    cfg.ai_mode = "free"
+    return cfg
+
+
+def _demo_active() -> bool:
+    import os
+
+    return os.environ.get("DEMO_MODE") == "1" and bool(os.environ.get("GEMINI_API_KEY"))
+
+
+def _finalize(cfg: "AppConfig") -> "AppConfig":
+    return _apply_demo_overrides(cfg) if _demo_active() else _apply_free_overrides(cfg)
+
+
 def load_config(path: str | Path | None = None) -> AppConfig:
     p = Path(path) if path else DEFAULT_CONFIG_PATH
     if not p.exists():
-        return _apply_demo_overrides(AppConfig())
+        return _finalize(AppConfig())
     data = json.loads(p.read_text(encoding="utf-8"))
-    return _apply_demo_overrides(AppConfig.model_validate(data))
+    return _finalize(AppConfig.model_validate(data))

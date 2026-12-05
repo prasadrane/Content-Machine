@@ -191,7 +191,12 @@ class ProviderExecution:
         units = 0
         try:
             if self.metered:
-                provider = provider_for(route.protocol, model)
+                provider = provider_for(route.protocol, model, name)
+                if provider is None:
+                    provider = provider_for(route.protocol, model)
+                if provider is not None and not provider.guest_allowed:
+                    # No audited guest quota policy: skip to the next provider, dispatch nothing.
+                    raise ProviderError('provider not approved for guest metering')
                 if provider is None:
                     raise WorkflowError(503, 'guest_provider_unavailable', 'Guest AI is limited to the approved free providers.')
                 record['provider'] = provider.name

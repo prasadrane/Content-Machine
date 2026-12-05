@@ -118,7 +118,7 @@ Content-Machine/
 | --- | --- |
 | Python 3.11+ · FastAPI · Uvicorn | Backend engine, REST API, static SPA serving |
 | Pydantic v2 | Config models and structured-output schemas |
-| `anthropic` SDK · `httpx` · `requests` | Relay Messages-protocol calls, Gemini REST, feed fetches |
+| `httpx` · `anthropic` SDK · `requests` | Free providers (Groq, OpenRouter, Gemini, Cloudflare), optional relay, feed fetches |
 | SQLite (stdlib `sqlite3`) | All persistent state — no external database service |
 | faster-whisper (optional install) | CPU int8 transcription, run as a CLI subprocess |
 | React 18 · Vite 6 · Tailwind CSS 3 | Editorial cockpit UI |
@@ -154,11 +154,17 @@ cd ..
 
 ### Configuration
 
-Set your relay credentials in environment or `.env`:
+Content Machine runs on free LLM tiers. Copy the template and add at least one free key:
+
 ```bash
-export ANTHROPIC_BASE_URL="http://your-relay-host:port/apps/anthropic"
-export ANTHROPIC_AUTH_TOKEN="your-bearer-token"
+cp .env.example .env
+# then set one or more of: GROQ_API_KEY, GEMINI_API_KEY, OPENROUTER_API_KEY,
+# CLOUDFLARE_ACCOUNT_ID + CLOUDFLARE_API_TOKEN
 ```
+
+With any free key set, every model role (writer, scanner, council judges) uses the free providers first and falls through to the next one on a rate limit or unusable output. Order: Cloudflare Workers AI, Gemini, Groq, OpenRouter; change it with `CONTENT_MACHINE_AI_PROVIDERS=groq,gemini`.
+
+A paid Anthropic Messages-protocol relay is optional. If `ANTHROPIC_BASE_URL` and `ANTHROPIC_AUTH_TOKEN` are set it becomes the last-resort fallback, using the models in `config.json`. `CONTENT_MACHINE_AI=relay` uses only the relay, as before.
 
 ### Launch Server
 

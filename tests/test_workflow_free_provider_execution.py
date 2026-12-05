@@ -78,6 +78,25 @@ class FreeProviderExecutionTest(unittest.TestCase):
         return SimpleNamespace(app=SimpleNamespace(state=state),
                                headers={'Authorization': 'Bearer proof'}), principal
 
+    def test_unaudited_free_provider_is_skipped_for_guests_without_dispatch(self):
+        execution = self.execution()
+        outer = self
+
+        class Groq:
+            def complete(self, **kwargs):
+                outer.seen.append(('groq', kwargs))
+                return 'groq'
+        class Gemini:
+            def complete(self, **kwargs):
+                outer.seen.append(('gem', kwargs))
+                return 'gem'
+        routes = {'groq': Route('groq', 'openai_compatible', Groq()),
+                  'gem': Route('gem', 'gemini', Gemini())}
+        router = execution.wrap_router(ModelRouter(routes, {'*': list(routes)}, fallthrough_model_errors=True))
+        self.assertEqual(router.complete([ALIAS], 'Fixture'), 'gem')
+        self.assertEqual([label for label, _ in self.seen], ['gem'])
+        self.assertEqual(self.rows(), [('gemini-guest', 'settled', 1)])
+
     def test_signed_in_and_anonymous_hosted_principals_are_both_metered(self):
         for anonymous in (False, True):
             with self.subTest(anonymous=anonymous):
