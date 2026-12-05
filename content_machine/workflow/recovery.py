@@ -104,16 +104,37 @@ def _destination(path: str | Path) -> Path:
         raise RecoveryError('Destination directory is unavailable') from None
 
 
-def _remove_owned(path: Path, identity: tuple[int, int]) -> None:
+def _file_digest(path: Path) -> str:
+    digest = hashlib.sha256()
+    with open(path, 'rb') as handle:
+        for chunk in iter(lambda: handle.read(1 << 20), b''):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def _identity(path: Path) -> tuple[int, int, str]:
+    stat = path.stat(follow_symlinks=False)
+    return stat.st_dev, stat.st_ino, _file_digest(path)
+
+
+def _remove_owned(path: Path, identity: tuple[int, int, str]) -> None:
+    """Delete ``path`` only if it is still the exact file this module wrote.
+
+    A device/inode pair alone is not enough: once our file is unlinked the
+    filesystem may hand the same inode number to a file someone else creates,
+    so the content digest must match too.
+    """
     try:
         stat = path.stat(follow_symlinks=False)
-        if (stat.st_dev, stat.st_ino) == identity:
+        if (stat.st_dev, stat.st_ino) != identity[:2]:
+            return
+        if _file_digest(path) == identity[2]:
             path.unlink()
     except FileNotFoundError:
         pass
 
 
-def _backup(source_path: str | Path, destination_path: str | Path) -> tuple[dict, tuple[int, int]]:
+def _backup(source_path: str | Path, destination_path: str | Path) -> tuple[dict, tuple[int, int, str]]:
     source = _source(source_path)
     destination = _destination(destination_path)
     try:
@@ -121,11 +142,8 @@ def _backup(source_path: str | Path, destination_path: str | Path) -> tuple[dict
     except OSError:
         raise RecoveryError('Temporary backup could not be created') from None
     staged = Path(temporary)
-    try:
-        stat = os.fstat(fd)
-    finally:
-        os.close(fd)
-    identity = (stat.st_dev, stat.st_ino)
+    os.close(fd)
+    identity = None
     try:
         with closing(_open_readonly(source)) as original, closing(sqlite3.connect(staged)) as target:
             original.backup(target)
@@ -134,6 +152,9 @@ def _backup(source_path: str | Path, destination_path: str | Path) -> tuple[dict
             # sidecars named after the private temporary file.
             if target.execute('PRAGMA journal_mode=DELETE').fetchone()[0] != 'delete':
                 raise RecoveryError('Backup snapshot could not be made self-contained')
+        # Fix the identity once the snapshot is complete; cleanup compares
+        # against it so a file that replaced ours is never deleted.
+        identity = _identity(staged)
         report = inspect_database(staged)
         # A hard link publishes atomically and fails if any destination entry
         # exists. Never open the caller's destination as an SQLite target.
@@ -144,7 +165,15 @@ def _backup(source_path: str | Path, destination_path: str | Path) -> tuple[dict
             raise
         raise RecoveryError('Database backup could not be completed') from None
     finally:
-        _remove_owned(staged, identity)
+        if identity is None:
+            # Failed before the snapshot was complete: the temporary name was
+            # created by mkstemp for this call only.
+            try:
+                staged.unlink()
+            except FileNotFoundError:
+                pass
+        else:
+            _remove_owned(staged, identity)
 
 
 def backup_database(source_path: str | Path, destination_path: str | Path) -> dict:

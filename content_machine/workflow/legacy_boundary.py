@@ -5,6 +5,21 @@ from starlette.responses import JSONResponse
 from starlette.routing import Match
 
 
+def iter_routes(routes):
+    """Yield concrete routes, expanding FastAPI's included-router wrappers.
+
+    Older FastAPI copies included routes onto the app; newer releases keep one
+    wrapper per ``include_router`` call that has no ``path`` of its own. Expand
+    those so path checks see every registered endpoint on either version.
+    """
+    for route in routes:
+        expand = getattr(route, 'effective_route_contexts', None)
+        if not hasattr(route, 'path') and callable(expand):
+            yield from iter_routes(expand())
+        else:
+            yield route
+
+
 class LegacyBoundaryMiddleware:
     """Reject legacy API paths before executing their route or dependencies."""
 
@@ -25,9 +40,9 @@ class LegacyBoundaryMiddleware:
                 # still identify a private legacy route and must fail before
                 # body parsing, dependencies, storage or provider invocation.
                 registered = any(
-                    route.path.startswith('/api/')
+                    getattr(route, 'path', '').startswith('/api/')
                     and route.matches(scope)[0] != Match.NONE
-                    for route in getattr(scope.get('app'), 'routes', ())
+                    for route in iter_routes(getattr(scope.get('app'), 'routes', ()))
                 )
                 response = JSONResponse(
                     status_code=410 if registered else 404,
