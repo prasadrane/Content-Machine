@@ -108,3 +108,37 @@ def test_meta_reports_ai_readiness_locally(monkeypatch):
     monkeypatch.delenv("VERCEL", raising=False)
     body = TestClient(app).get("/api/meta").json()
     assert body["llm"] == "free" and body["ai_ready"] is True and body["ai_providers"] == ["groq"]
+
+
+def test_local_defaults_make_workflow_tab_work(monkeypatch):
+    from content_machine import diagnostics
+
+    for name in ("CONTENT_MACHINE_WORKFLOW_MODE", "CONTENT_MACHINE_LOCAL_OWNER_ID",
+                 "CONTENT_MACHINE_WORKFLOW_AI", "CONTENT_MACHINE_DEPLOYMENT_MODE", "VERCEL"):
+        monkeypatch.delenv(name, raising=False)
+    assert diagnostics.local_defaults() == {
+        "CONTENT_MACHINE_WORKFLOW_MODE": "trusted_local",
+        "CONTENT_MACHINE_LOCAL_OWNER_ID": "local-owner",
+    }
+    monkeypatch.setenv("GROQ_API_KEY", "gsk-test")
+    assert diagnostics.local_defaults()["CONTENT_MACHINE_WORKFLOW_AI"] == "1"
+    monkeypatch.setenv("CONTENT_MACHINE_WORKFLOW_AI", "0")
+    assert "CONTENT_MACHINE_WORKFLOW_AI" not in diagnostics.local_defaults()
+
+    monkeypatch.setenv("CONTENT_MACHINE_DEPLOYMENT_MODE", "hosted")
+    assert diagnostics.local_defaults() == {}
+
+
+def test_workflow_api_answers_locally_after_defaults(monkeypatch, tmp_path):
+    from fastapi.testclient import TestClient
+    from content_machine import diagnostics
+    from content_machine.api.app import app
+
+    for name in ("CONTENT_MACHINE_WORKFLOW_MODE", "CONTENT_MACHINE_LOCAL_OWNER_ID",
+                 "CONTENT_MACHINE_DEPLOYMENT_MODE", "VERCEL"):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("CONTENT_MACHINE_HOME", str(tmp_path))
+    for key, value in diagnostics.local_defaults().items():
+        monkeypatch.setenv(key, value)
+    client = TestClient(app, client=("127.0.0.1", 5000))
+    assert client.get("/api/workflow/items").status_code == 200

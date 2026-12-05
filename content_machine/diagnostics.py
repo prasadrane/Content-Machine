@@ -19,6 +19,38 @@ FREE_KEY_HELP = (
 )
 
 
+WORKFLOW_MODE_ENV = "CONTENT_MACHINE_WORKFLOW_MODE"
+LOCAL_OWNER_ENV = "CONTENT_MACHINE_LOCAL_OWNER_ID"
+WORKFLOW_AI_ENV = "CONTENT_MACHINE_WORKFLOW_AI"
+
+
+def local_defaults(env=None) -> dict[str, str]:
+    """Settings `serve` fills in for a local (non-hosted) run when unset.
+
+    Without them the Workflow tab answers 503 'workflow authentication is not
+    configured'. trusted_local still accepts loopback requests only and is
+    refused on hosted deployments (workflow/access.py).
+    """
+    env = os.environ if env is None else env
+    hosted = "VERCEL" in env or (env.get("CONTENT_MACHINE_DEPLOYMENT_MODE") or "").strip().lower() == "hosted"
+    if hosted:
+        return {}
+    defaults = {}
+    if not (env.get(WORKFLOW_MODE_ENV) or "").strip():
+        defaults[WORKFLOW_MODE_ENV] = "trusted_local"
+    if not (env.get(LOCAL_OWNER_ENV) or "").strip():
+        defaults[LOCAL_OWNER_ENV] = "local-owner"
+    if not (env.get(WORKFLOW_AI_ENV) or "").strip() and ai_status(env)["ready"]:
+        defaults[WORKFLOW_AI_ENV] = "1"  # configured router: free providers, relay fallback
+    return defaults
+
+
+def apply_local_defaults() -> dict[str, str]:
+    applied = local_defaults()
+    os.environ.update(applied)
+    return applied
+
+
 def ai_status(env=None) -> dict:
     """Which AI path a request would take right now."""
     from content_machine.config import ai_mode_setting, load_config
@@ -75,6 +107,9 @@ def checks(env=None) -> list[tuple[str, bool, str]]:
                  str(env_file) if env_file.exists() else "missing: cp .env.example .env"))
     status = ai_status(env)
     rows.append(("AI provider", status["ready"], describe_ai(status)))
+    mode = (env.get(WORKFLOW_MODE_ENV) or "").strip() or local_defaults(env).get(WORKFLOW_MODE_ENV, "")
+    rows.append(("Workflow tab", bool(mode), f"{mode} mode" + ("" if env.get(WORKFLOW_MODE_ENV) else " (set by serve)")
+                 if mode else "hosted: needs sign-in configuration (docs/implementation/hosted-auth-setup.md)"))
     rows.append(("Web UI build", UI_INDEX.exists(),
                  "ui/dist present" if UI_INDEX.exists() else "missing: cd ui && npm install && npm run build"))
     rows.append(("Data folder", True, str(home_root())))
