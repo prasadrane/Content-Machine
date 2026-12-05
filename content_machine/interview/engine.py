@@ -9,9 +9,7 @@ Features:
 
 from __future__ import annotations
 
-import json
 import logging
-from pathlib import Path
 from typing import Any
 
 from content_machine.editorial import (
@@ -21,7 +19,6 @@ from content_machine.editorial import (
     WORD_COUNT_MIN,
     WORD_COUNT_RULE,
 )
-from content_machine.profile.manager import ProfileManager
 from content_machine.schemas import (
     TopicBriefing,
 )

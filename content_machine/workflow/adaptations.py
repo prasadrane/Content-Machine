@@ -17,7 +17,6 @@ import sqlite3
 import uuid
 
 from content_machine.workflow.exports import export_version
-from content_machine.workflow.errors import WorkflowError
 from content_machine.workflow.items import get_item
 from content_machine.workflow.persistence import (
     WorkflowResult,

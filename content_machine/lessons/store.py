@@ -14,9 +14,8 @@ Cosine similarity threshold: 0.8 (plan v2 §6 item 3).
 
 from __future__ import annotations
 
-import json
 import sqlite3
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import Optional
 
 import numpy as np

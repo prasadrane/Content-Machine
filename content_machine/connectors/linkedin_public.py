@@ -6,7 +6,6 @@ import html
 import logging
 import re
 from datetime import datetime, timezone
-from typing import Optional
 
 from content_machine.connectors.base import BaseConnector, ConnectorItem, ConnectorResult
 
