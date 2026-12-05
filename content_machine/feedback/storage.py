@@ -37,6 +37,19 @@ CREATE TABLE IF NOT EXISTS feedback_events (
 """,
     "CREATE INDEX IF NOT EXISTS feedback_owner_item ON feedback_events (owner_id, item_id, created_at)",
     "CREATE INDEX IF NOT EXISTS feedback_batch ON feedback_events (owner_id, batch_id)",
+    """
+CREATE TABLE IF NOT EXISTS scheduled_posts (
+  owner_id TEXT NOT NULL,
+  item_id TEXT NOT NULL,
+  version_id TEXT NOT NULL,
+  channel_id TEXT NOT NULL,
+  service TEXT NOT NULL,
+  buffer_post_id TEXT NOT NULL,
+  due_at TEXT,
+  created_at TEXT NOT NULL,
+  PRIMARY KEY (owner_id, buffer_post_id)
+)
+""",
 )
 _COLUMNS = ("event_id", "item_id", "version_id", "source", "target", "metric", "value", "note",
             "confidence", "confirmed", "batch_id", "created_at")
@@ -130,3 +143,27 @@ def confirm_batch(conn, principal: Principal, batch_id: str, values: dict[str, f
 
 def as_note(data: dict) -> str:
     return json.dumps(data, ensure_ascii=False, sort_keys=True)[:2000]
+
+
+def record_scheduled_post(conn, principal: Principal, item_id: str, version_id: str, *, channel_id: str,
+                          service: str, buffer_post_id: str, due_at: str | None) -> None:
+    migrate_feedback(conn)
+    with atomic_write(conn):
+        conn.execute(
+            "INSERT OR IGNORE INTO scheduled_posts (owner_id, item_id, version_id, channel_id, service,"
+            " buffer_post_id, due_at, created_at) VALUES (?,?,?,?,?,?,?,?)",
+            (principal.owner_id, item_id, version_id, channel_id, service, buffer_post_id, due_at,
+             utc_timestamp()))
+
+
+def scheduled_posts(conn, principal: Principal, item_id: str) -> list[dict]:
+    migrate_feedback(conn)
+    rows = conn.execute("SELECT version_id, channel_id, service, buffer_post_id, due_at FROM scheduled_posts"
+                        " WHERE owner_id=? AND item_id=? ORDER BY created_at", (principal.owner_id, item_id)).fetchall()
+    return [dict(zip(("version_id", "channel_id", "service", "buffer_post_id", "due_at"), tuple(r))) for r in rows]
+
+
+def has_batch(conn, principal: Principal, batch_id: str) -> bool:
+    migrate_feedback(conn)
+    return conn.execute("SELECT 1 FROM feedback_events WHERE owner_id=? AND batch_id=? LIMIT 1",
+                        (principal.owner_id, batch_id)).fetchone() is not None

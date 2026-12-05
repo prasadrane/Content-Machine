@@ -2,10 +2,11 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import FeedbackPanel from './FeedbackPanel'
-import { addMetrics, confirmReadings, getFeedback, ratePost, readScreenshot } from '../../api/feedback'
+import { addMetrics, confirmReadings, getFeedback, ratePost, readScreenshot, syncBufferResults } from '../../api/feedback'
 
 vi.mock('../../api/feedback', () => ({
   getFeedback: vi.fn(), ratePost: vi.fn(), addMetrics: vi.fn(), confirmReadings: vi.fn(), readScreenshot: vi.fn(),
+  syncBufferResults: vi.fn(),
 }))
 const open = () => userEvent.click(screen.getByText(/results and feedback/i))
 
@@ -52,5 +53,14 @@ describe('FeedbackPanel', () => {
     await open()
     await userEvent.upload(screen.getByLabelText(/analytics screenshot/i), new File(['x'], 's.png', { type: 'image/png' }))
     expect(await screen.findByRole('alert')).toHaveTextContent(/GEMINI_API_KEY/)
+  })
+
+  it('pulls results from Buffer', async () => {
+    syncBufferResults.mockResolvedValue({ pulled: [], events: [], results: { impressions: 1500 } })
+    render(<FeedbackPanel itemId="item_1" />)
+    await open()
+    await userEvent.click(screen.getByRole('button', { name: 'Pull results from Buffer' }))
+    expect(syncBufferResults).toHaveBeenCalledWith('item_1')
+    expect(await screen.findByText('1500')).toBeInTheDocument()
   })
 })
