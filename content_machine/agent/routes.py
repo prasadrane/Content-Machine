@@ -22,7 +22,7 @@ from content_machine.workflow.errors import WorkflowError
 from content_machine.workflow.http import get_workflow_connection
 from content_machine.workflow.items import get_item
 from content_machine.workflow.provider_execution import ProviderExecution
-from content_machine.workflow.runtime import get_agent_planner, get_provider
+from content_machine.workflow.runtime import get_agent_planner, get_agent_provider, get_provider
 from content_machine.workflow.schemas import Principal
 
 router = APIRouter(prefix="/api/workflow/agent", tags=["agent"])
@@ -32,6 +32,7 @@ class RunCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     auto_approve_brief: bool = False
+    ask_author: bool = True
     max_revisions: int = Field(default=DEFAULT_MAX_REVISIONS, ge=0, le=3)
 
 
@@ -45,8 +46,9 @@ class AdvanceRequest(BaseModel):
 class ResumeRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    action: Literal["approve", "edit", "cancel"]
+    action: Literal["approve", "edit", "cancel", "answer", "skip"]
     brief: dict | None = None
+    answers: dict[str, str] | None = None
     max_steps: int = Field(default=1, ge=1, le=runner.MAX_STEPS)
 
 
@@ -74,6 +76,8 @@ def _context_factory(request: Request, principal: Principal, conn):
             planner=get_agent_planner(request.app),
             generator=get_provider(request.app, "generate"),
             reviewer=get_provider(request.app, "review"),
+            researcher=get_agent_provider(request.app, "research"),
+            grounder=get_agent_provider(request.app, "ground"),
             execution_factory=lambda operation_id: ProviderExecution.for_request(
                 request, principal, operation_id),
             gate=_gate(),
@@ -118,7 +122,12 @@ def advance_run(run_id: str, payload: AdvanceRequest, request: Request,
 def resume_run(run_id: str, payload: ResumeRequest, request: Request,
                principal: Principal = Depends(resolve_principal),
                conn: sqlite3.Connection = Depends(get_workflow_connection)):
-    answer = {"action": payload.action}
+    answer: dict = {"action": payload.action}
+    if payload.action == "answer":
+        answers = payload.answers or {}
+        if len(answers) > 10 or any(len(key) > 3 or len(value) > 5000 for key, value in answers.items()):
+            raise WorkflowError(422, "invalid_request", "Too many or too long answers")
+        answer["answers"] = answers
     if payload.action == "edit":
         if payload.brief is None:
             raise WorkflowError(422, "invalid_request", "An edited brief is required")

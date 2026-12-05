@@ -7,7 +7,7 @@ import { advanceAgentRun, cancelAgentRun, resumeAgentRun, startAgentRun } from '
 // policy. It stops at "ready for your approval" and never approves or publishes.
 const STATUS_TEXT = {
   running: 'Working...',
-  waiting_for_input: 'Waiting for you to approve the brief.',
+  waiting_for_input: 'Waiting for your input.',
   waiting_for_quota: 'Free AI quota is used up for now. Try again later; the run resumes where it stopped.',
   failed: 'The run stopped on an error. Your saved draft is unchanged.',
   ready_for_approval: 'Ready for your approval in the Approve stage.',
@@ -51,6 +51,43 @@ function BriefEditor({ brief, onSave, onCancel, busy }) {
         Use this brief</button>
     </div>
   </div>
+}
+
+function AuthorQuestions({ questions, onAnswer, busy }) {
+  const [answers, setAnswers] = useState({})
+  const filled = Object.values(answers).some(text => text.trim())
+  return <div className="cm-subpanel space-y-3" aria-label="Questions for you">
+    <p>Nothing in your notes or sources backs these claims. Tell the agent what you saw or did, or leave a box empty to drop that claim.</p>
+    {questions.map(item => <label key={item.index} className="block">
+      <span className="cm-label">{item.claim}</span>
+      <textarea className="cm-input w-full" rows={3} value={answers[item.index] || ''}
+        onChange={e => setAnswers(current => ({ ...current, [item.index]: e.target.value }))} />
+    </label>)}
+    <div className="cm-page-actions">
+      <button className="cm-button cm-button-secondary" disabled={busy} onClick={() => onAnswer({ action: 'skip' })}>
+        Drop these claims</button>
+      <button className="cm-button cm-button-primary" disabled={busy || !filled}
+        onClick={() => onAnswer({ action: 'answer', answers: Object.fromEntries(
+          Object.entries(answers).map(([key, text]) => [String(key), text.trim()]).filter(([, text]) => text)) })}>
+        Use my answers</button>
+    </div>
+  </div>
+}
+
+function EvidenceList({ evidence, outcome }) {
+  if (!evidence?.length) return null
+  return <details className="cm-subpanel">
+    <summary className="cursor-pointer">Evidence the agent found ({evidence.filter(e => e.status === 'supported').length} of {evidence.length} claims)
+      {typeof outcome?.grounded_rate === 'number' ? `, ${Math.round(outcome.grounded_rate * 100)}% of draft claims grounded` : ''}</summary>
+    <ul className="space-y-2">{evidence.map((item, index) => <li key={`${item.claim}-${index}`}>
+      <span className="cm-label">{item.claim}</span>{' '}
+      {item.status === 'supported'
+        ? <span>"{item.evidence?.quote}" <span className="cm-muted">({item.evidence?.label})</span></span>
+        : <span className="cm-muted">No support found{item.reason ? `: ${item.reason}` : ''}. The writer leaves it out.</span>}
+    </li>)}</ul>
+    {outcome?.unsupported_claims?.length > 0 && <p className="cm-status cm-status-warning">
+      Still unsupported in the final draft: {outcome.unsupported_claims.join('; ')}. Check these before approving.</p>}
+  </details>
 }
 
 export default function AgentPanel({ flow }) {
@@ -104,7 +141,7 @@ export default function AgentPanel({ flow }) {
     }
   }
 
-  const start = () => { draftsSeen.current = 0; act(() => startAgentRun(itemId, { auto_approve_brief: autoBrief })) }
+  const start = () => { draftsSeen.current = 0; act(() => startAgentRun(itemId, { auto_approve_brief: autoBrief, ask_author: !autoBrief })) }
   const answer = body => { setEditing(false); act(() => resumeAgentRun(view.run.run_id, { max_steps: 1, ...body })) }
   const retry = () => act(() => advanceAgentRun(view.run.run_id, { max_steps: 1, retry: true }))
   const cancel = () => act(() => cancelAgentRun(view.run.run_id))
@@ -115,13 +152,14 @@ export default function AgentPanel({ flow }) {
   if (!itemId) return null
   return <details className="cm-subpanel space-y-3" open={Boolean(view)}>
     <summary className="cursor-pointer font-medium"><Bot size={16} aria-hidden="true" className="inline" /> Let the agent draft it</summary>
-    <p className="cm-muted">Plans a brief from your notes and sources, waits for your OK, drafts, gets a Council review and
-      revises up to two times. Each draft is saved as a new version. It stops before approval: approving stays with you.</p>
+    <p className="cm-muted">Plans a brief from your notes and sources, checks each claim against them, asks you about
+      claims nothing supports, drafts, then runs a Council review and a grounding check and revises up to two times.
+      Each draft is saved as a new version. It stops before approval: approving stays with you.</p>
     {error && <p role="alert" className="cm-status cm-status-error">{error}</p>}
     {!active && <div className="space-y-2">
       <label className="flex items-center gap-2">
         <input type="checkbox" checked={autoBrief} onChange={e => setAutoBrief(e.target.checked)} />
-        Skip the brief check and draft straight away
+        Run without stopping (no brief check, no questions; unsupported claims are dropped)
       </label>
       <button className="cm-button cm-button-primary" disabled={busy || flow.busy || flow.dirty || !hasMaterial} onClick={start}>
         {view ? 'Run the agent again' : 'Run the agent'}</button>
@@ -131,7 +169,9 @@ export default function AgentPanel({ flow }) {
     {view && <div className="space-y-3">
       <p role="status" className="cm-status cm-status-info">{STATUS_TEXT[status] || status}
         {view.run.error?.detail && status !== 'ready_for_approval' ? ` ${view.run.error.detail}` : ''}</p>
-      {status === 'waiting_for_input' && !editing && <>
+      {status === 'waiting_for_input' && view.pending_input?.kind === 'author_questions' &&
+        <AuthorQuestions questions={view.pending_input.questions} busy={busy} onAnswer={answer} />}
+      {status === 'waiting_for_input' && view.pending_input?.kind !== 'author_questions' && !editing && <>
         <BriefView brief={view.pending_input?.brief || view.brief} />
         <div className="cm-page-actions">
           <button className="cm-button cm-button-secondary" disabled={busy} onClick={() => answer({ action: 'cancel' })}>Cancel run</button>
@@ -139,10 +179,11 @@ export default function AgentPanel({ flow }) {
           <button className="cm-button cm-button-primary" disabled={busy} onClick={() => answer({ action: 'approve' })}>Approve brief</button>
         </div>
       </>}
-      {status === 'waiting_for_input' && editing &&
+      {status === 'waiting_for_input' && view.pending_input?.kind !== 'author_questions' && editing &&
         <BriefEditor brief={view.pending_input?.brief || view.brief} busy={busy}
           onCancel={() => setEditing(false)} onSave={brief => answer({ action: 'edit', brief })} />}
-      {status !== 'waiting_for_input' && <BriefView brief={view.brief} />}
+      {(status !== 'waiting_for_input' || view.pending_input?.kind === 'author_questions') && <BriefView brief={view.brief} />}
+      <EvidenceList evidence={view.evidence} outcome={view.outcome} />
       {(status === 'failed' || status === 'waiting_for_quota') &&
         <button className="cm-button cm-button-secondary" disabled={busy} onClick={retry}>Retry from where it stopped</button>}
       {active && status !== 'waiting_for_input' &&

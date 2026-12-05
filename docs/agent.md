@@ -10,26 +10,33 @@ exact-version approval stays the only consent point.
 
 ```mermaid
 flowchart TD
-    P["plan: structured brief (angle, audience, key points, claims with support)"] --> G{"brief_gate: you approve, edit or cancel"}
+    P["plan: structured brief (angle, audience, key points, claims with expected support)"] --> G{"brief_gate: you approve, edit or cancel"}
     G -->|cancel| X((end))
-    G --> D["draft: generate operation, saved as a new working version"]
+    G -->|one Send per claim| RC["research_claim x N, in parallel: search your material, quote verbatim"]
+    RC --> A{"author_gate: answer questions for claims nothing supports"}
+    A --> D["draft: generate operation with brief + verified evidence, saved as a new version"]
     D --> R["review: Council review operation"]
+    D --> GR["ground: grounding critic maps draft claims to evidence ids"]
     R --> C{"route: code policy"}
+    GR --> C
     C -->|revise| D
     C -->|stop| F["finish: ready for your approval"]
 ```
 
 | Node | What it does | Model call | Writes |
 | --- | --- | --- | --- |
-| `plan` | Builds a `ContentBrief` from the frozen item version. Claims carry their expected support (`source`, `notes`, `experience`, `missing`). | Planner (writer model) | none |
+| `plan` | Builds a `ContentBrief` from the frozen item version and splits the item's material into addressable passages. | Planner (writer model) | none |
 | `brief_gate` | Pauses with `interrupt()` until you approve, edit or cancel. Skipped with `auto_approve_brief`. | none | none |
-| `draft` | Runs a `generate` workflow operation with the brief (and, from round 2, the council's notes) as labelled guidance. Unsupported claims are passed as "do not state as fact". | Writer | saves the draft as a new version |
-| `review` | Runs a `review` workflow operation (the existing Council). | Judges | review record |
-| `route` | `policy.decide`: stop on the quality gate, the revision limit, a stall (gain below 0.1) or no actionable notes; otherwise revise. | none | none |
-| `finish` | Records the outcome. | none | none |
+| `research_claim` | One researcher per brief claim (up to 6), fanned out with `Send` and run in parallel (at most 3 at once for free-tier limits). A bounded tool loop: the deterministic `search_material` tool ranks passages, the model may search again once, then must quote a passage verbatim or say "unsupported". Code verifies the quote is in the cited passage. | Researcher (scanner model), at most 2 calls | none |
+| `author_gate` | For claims nothing supports, asks you up to 3 questions. Your answers become evidence; blank answers drop the claim. Skipped with `ask_author: false`. | none | none |
+| `draft` | Runs a `generate` workflow operation with the brief, the verified evidence (as numbered quotes) and, from round 2, revision requests. Unsupported claims are listed as "do not state as fact". | Writer | saves the draft as a new version |
+| `review` | Runs a `review` workflow operation (the existing Council). Runs in parallel with `ground`. | Judges | review record |
+| `ground` | Grounding critic: the model lists the draft's factual claims and the evidence ids behind each; code accepts only ids that exist. Reports a grounded-claim rate. | Critic (scanner model) | none |
+| `route` | `policy.decide`: unsupported draft claims force a revision even if the gate passed; otherwise stop on the gate, the revision limit, a stall (gain below 0.1) or no actionable notes. | none | none |
+| `finish` | Records the outcome, including the grounded rate and any claims still unsupported. | none | none |
 
-Code: `content_machine/agent/` (`graph.py`, `policy.py`, `brief.py`, `runner.py`,
-`storage.py`, `routes.py`). Tests: `tests/test_agent.py`.
+Code: `content_machine/agent/` (`graph.py`, `policy.py`, `brief.py`, `material.py`,
+`research.py`, `grounding.py`, `runner.py`, `storage.py`, `routes.py`). Tests: `tests/test_agent.py`.
 
 ## Why it is built this way
 
@@ -45,6 +52,13 @@ Code: `content_machine/agent/` (`graph.py`, `policy.py`, `brief.py`, `runner.py`
 - **One step per request.** `advance` runs at most `max_steps` finished nodes or
   40 seconds, then returns; LangGraph's checkpoint carries the state to the next
   call. A run of several minutes fits a 60-second serverless limit.
+- **Tool calling through structured output.** The researcher returns one typed
+  action per turn (search, answer, unsupported), so the loop works on every free
+  provider without native function calling, and code owns the tool and the budget.
+- **Parallel nodes never touch the database.** Researchers and the grounding
+  critic read state and call providers; the runner writes timeline events only
+  between super-steps, and stops a request only at a super-step boundary so
+  parallel branches always finish together.
 - **Writes only where no interrupt can re-run them.** LangGraph re-runs an
   interrupted node from its start, so the gate node has no side effects.
 - **Leases.** A run's lease stops two requests from advancing it at once
@@ -55,7 +69,7 @@ Code: `content_machine/agent/` (`graph.py`, `policy.py`, `brief.py`, `runner.py`
 | Status | Meaning | Next |
 | --- | --- | --- |
 | `running` | More steps to go | `advance` |
-| `waiting_for_input` | Paused at the brief | `resume` with approve, edit or cancel |
+| `waiting_for_input` | Paused at the brief or at questions for you | `resume` with approve, edit or cancel (brief), or answer or skip (questions) |
 | `waiting_for_quota` | A free-tier quota error; the step will be retried with fresh request ids | `advance` later |
 | `failed` | A step failed; the message is user-safe, your saved draft is untouched | `advance` with `retry: true`, or start a new run |
 | `ready_for_approval` | Done; approve the draft in the Approve stage | none |
@@ -67,14 +81,15 @@ All under `/api/workflow/agent`, with the workflow principal and error envelope.
 
 | Method and path | Body | Result |
 | --- | --- | --- |
-| `POST /items/{item_id}/runs` | `{"auto_approve_brief": false, "max_revisions": 2}` | 201, run view |
+| `POST /items/{item_id}/runs` | `{"auto_approve_brief": false, "ask_author": true, "max_revisions": 2}` | 201, run view |
 | `GET /items/{item_id}/runs` | | your runs for the item |
 | `GET /runs/{run_id}` | | run view |
 | `POST /runs/{run_id}/advance` | `{"max_steps": 1, "retry": false}` | run view |
-| `POST /runs/{run_id}/resume` | `{"action": "approve" \| "edit" \| "cancel", "brief": {...}, "max_steps": 1}` | run view |
+| `POST /runs/{run_id}/resume` | `{"action": "approve" \| "edit" \| "cancel" \| "answer" \| "skip", "brief": {...}, "answers": {"0": "..."}, "max_steps": 1}` | run view |
 | `POST /runs/{run_id}/cancel` | | run view |
 
-A run view holds the run record, the brief, the review composites, the outcome,
+A run view holds the run record, the brief, the researched evidence, the latest
+grounding report, the review composites, the outcome,
 any pending input and the timeline (`events`: one entry per finished node with a
 plain-language summary, provider attempts and scores).
 
@@ -84,5 +99,7 @@ plain-language summary, provider attempts and scores).
   until a Postgres checkpointer is wired; checkpoints live in
   `CONTENT_MACHINE_HOME/agent_checkpoints.sqlite`.
 - The plan step is not an operation, so a retried plan calls the model again.
-- No research tools, grounding critic or parallel fan-out yet; those are phase 2
-  of the redesign plan.
+- Research reads only the item's own material (source excerpts, notes,
+  experience, interpretation); it does not fetch web pages yet.
+- The grounding critic can miss a claim; it cannot certify one the evidence
+  does not contain.
