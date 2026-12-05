@@ -65,14 +65,25 @@ def _material(snapshot) -> dict:
     return material
 
 
-def plan_brief(snapshot, router, model_layer: list[str]) -> dict:
+_PERFORMANCE_NOTE = (
+    " past_performance lists the author's earlier posts with their engagement; it is a small sample. "
+    "Prefer angles that did well when the material supports them, but never invent facts to fit one."
+)
+
+
+def plan_brief(snapshot, router, model_layer: list[str], performance: list[dict] | None = None) -> dict:
     """Ask the model for one brief and validate it. Never writes user data."""
     if not isinstance(model_layer, list) or not model_layer:
         raise ValueError("A configured model layer is required")
+    material = _material(snapshot)
+    system = _SYSTEM
+    if performance:
+        material["past_performance"] = performance
+        system += _PERFORMANCE_NOTE
     prompt = "Editorial material as JSON:\n" + json.dumps(
-        _material(snapshot), ensure_ascii=False, separators=(",", ":"), sort_keys=True
+        material, ensure_ascii=False, separators=(",", ":"), sort_keys=True
     )
-    response = router.complete(model_layer, prompt, system=_SYSTEM, schema=ContentBrief)
+    response = router.complete(model_layer, prompt, system=system, schema=ContentBrief)
     return validate_brief(response)
 
 

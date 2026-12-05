@@ -93,6 +93,29 @@ grounding report, the review composites, the outcome,
 any pending input and the timeline (`events`: one entry per finished node with a
 plain-language summary, provider attempts and scores).
 
+## Feedback loop
+
+The Export stage has a **Results and feedback** panel. You can rate the post,
+type its numbers, or upload an analytics screenshot: a free vision model
+(Gemini, `GEMINI_API_KEY`; override with `GEMINI_VISION_MODEL`) reads the
+metrics with a confidence each, and you correct or drop each reading before
+anything is stored as a result. Low-confidence readings are flagged.
+
+Everything lands in `feedback_events` (`content_machine/feedback/`). Learning
+reads confirmed events only:
+
+- The planner receives your best and worst past posts by engagement rate
+  (computed from impressions and reactions, comments, reposts and shares when
+  the platform does not report a rate) as `past_performance` context. With a
+  few posts a year this is directional, so it is context, never a rule.
+- `GET /api/workflow/feedback/summary` reports per-post results, the agent's
+  angle for each post and the **edit similarity** between the agent's final
+  draft and the version you approved (1.0 means approved unchanged).
+
+API (under `/api/workflow/feedback`): `GET /items/{id}`, `POST /items/{id}/rating`,
+`POST /items/{id}/metrics`, `POST /items/{id}/screenshot` (multipart `file`),
+`POST /batches/{batch_id}/confirm`, `GET /summary`.
+
 ## Evals
 
 `python -m content_machine eval` replays the golden cases in `evals/cases`

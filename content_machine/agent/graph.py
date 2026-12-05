@@ -168,6 +168,18 @@ def _calls_summary(calls: list) -> list[dict]:
     return [{k: c[k] for k in keep if k in c} for c in calls][:10]
 
 
+def _performance_context(ctx: AgentContext) -> list[dict]:
+    """Confirmed results of past posts, for the planner. Never fails the plan."""
+    try:
+        from content_machine.feedback import performance
+        from content_machine.workflow.items import list_items
+
+        titles = {item.item_id: item.title for item in list_items(ctx.conn, ctx.principal)}
+        return performance.planner_context(performance.summary(ctx.conn, ctx.principal, titles=titles))
+    except Exception:  # noqa: BLE001 - performance memory is optional context
+        return []
+
+
 # ---------------------------------------------------------------------------
 # Nodes
 # ---------------------------------------------------------------------------
@@ -177,12 +189,14 @@ def plan_node(state: AgentState, config) -> dict:
     planner = _require(ctx.planner, "agent_planner_unavailable",
                        "AI planning is unavailable. You can still draft manually.")
     snapshot = _current_snapshot(ctx, state["item_id"])
+    past = _performance_context(ctx)
     execution = ctx.execution_factory(f"plan_{ctx.run_id}_a{ctx.attempt}")
-    brief = validate_brief(execution.invoke(planner, snapshot))
+    brief = validate_brief(execution.invoke(planner, snapshot, **({"performance": past} if past else {})))
     calls = list(getattr(execution, "calls", None) or [])
     return {"brief": brief, "material": build_passages(snapshot), "last_event": {
-        "summary": f"Planned the angle: {brief['angle'][:160]}",
-        "brief": brief, "provider_calls": _calls_summary(calls)}}
+        "summary": f"Planned the angle: {brief['angle'][:160]}"
+                   + (f" (using results from {len(past)} past posts)" if past else ""),
+        "brief": brief, "past_posts_used": len(past), "provider_calls": _calls_summary(calls)}}
 
 
 def brief_gate_node(state: AgentState, config) -> dict:

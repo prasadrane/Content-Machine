@@ -4,6 +4,7 @@ import { getDownload } from '../../api/workflow'
 import { formatLabel } from './workflowUtils'
 import { isHostedWorkspace } from '../../api/workspaceMode'
 import BufferPanel from './BufferPanel'
+import FeedbackPanel from './FeedbackPanel'
 
 export default function ExportStage({ flow }) {
   const [error, setError] = useState('')
@@ -85,6 +86,7 @@ export default function ExportStage({ flow }) {
     </div>)}
     {!isHostedWorkspace() && output.segments.length === 1 &&
       <BufferPanel itemId={flow.item.item_id} versionId={output.version_id} artifactDigest={output.artifact_digest} />}
+    <FeedbackPanel itemId={flow.item.item_id} />
     {flow.pairs.length > 0 && <details className="cm-divider space-y-3">
       <summary className="cursor-pointer font-medium">Adapt for another platform</summary>
       <p className="cm-muted">Start a linked draft from this approved source. Review and approve the new draft separately.</p>
