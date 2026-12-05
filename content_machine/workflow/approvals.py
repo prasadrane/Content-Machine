@@ -12,7 +12,6 @@ bumps the content revision, creates a review or calls a model.
 
 from __future__ import annotations
 
-import json
 import sqlite3
 import uuid
 

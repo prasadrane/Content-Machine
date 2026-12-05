@@ -13,7 +13,7 @@ Key design decisions from the evidence register:
 from __future__ import annotations
 
 import statistics
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import Literal
 
 from content_machine.connectors.base import ConnectorItem

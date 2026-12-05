@@ -88,6 +88,24 @@ class TestOracleCLI(unittest.TestCase):
         MockRSS.assert_called_once_with(url="https://example.com/feed", db_conn=ANY, max_age_days=None, max_items=25)
         mock_orch_inst.run.assert_called_once()
 
+    def test_oracle_with_linkedin_calls_connector(self):
+        """oracle --linkedin feed/<profile> instantiates LinkedInConnector (regressed in 7791294)."""
+        with patch("content_machine.__main__.LinkedInConnector") as MockLI, \
+             patch("content_machine.__main__.OracleOrchestrator") as MockOrch, \
+             patch("content_machine.__main__.IdeaScorer"):
+            mock_orch_inst = MagicMock()
+            mock_orch_inst.run.return_value = []
+            MockOrch.return_value = mock_orch_inst
+
+            code, _, err = _run_cli("oracle", "--linkedin", "feed", "--linkedin", "someone",
+                                    "--li-at", "cookie-value", "--no-persist")
+
+        from unittest.mock import call
+        self.assertNotIn("provide at least one source", err)
+        MockLI.assert_has_calls([call(li_at="cookie-value", profile=None, db_conn=None),
+                                 call(li_at="cookie-value", profile="someone", db_conn=None)])
+        mock_orch_inst.run.assert_called_once()
+
     def test_oracle_with_idea_bank_calls_connector(self):
         """oracle --idea-bank <path> instantiates IdeaBankConnector and runs OracleOrchestrator."""
         with patch("content_machine.__main__.IdeaBankConnector") as MockIB, \

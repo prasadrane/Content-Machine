@@ -137,6 +137,8 @@ def _cmd_oracle(args: argparse.Namespace) -> int:
         li_cookie = getattr(args, "li_at", None) or os.environ.get("LINKEDIN_LI_AT", "")
         for target in args.linkedin:
             profile = None if target.lower() in ("feed", "home", "me") else target
+            # Restores the append dropped in 7791294; same wiring as the API route.
+            connectors.append(LinkedInConnector(li_at=li_cookie or None, profile=profile, db_conn=db_conn))
     if getattr(args, "idea_bank", None):
         for path in args.idea_bank:
             connectors.append(IdeaBankConnector(file_path=path))
