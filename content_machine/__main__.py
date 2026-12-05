@@ -376,9 +376,31 @@ def _cmd_distribute(args: argparse.Namespace) -> int:
 # serve
 # ---------------------------------------------------------------------------
 
+def _cmd_doctor(args: argparse.Namespace) -> int:
+    """Print setup checks; exit 1 if something needs fixing."""
+    from content_machine.diagnostics import checks
+
+    failed = False
+    print("Content Machine setup check")
+    for label, ok, detail in checks():
+        failed |= not ok
+        print(f"  [{'ok' if ok else '!!'}] {label}: {detail}")
+    print("All set. Start with: python -m content_machine serve" if not failed
+          else "Fix the [!!] items above, then run this again.")
+    return 1 if failed else 0
+
+
 def _cmd_serve(args: argparse.Namespace) -> int:
     """Launch the FastAPI backend with uvicorn."""
     import uvicorn
+    from content_machine.diagnostics import ai_status, describe_ai
+
+    status = ai_status()
+    print(describe_ai(status))
+    if not status["ready"]:
+        print("The UI will open, but AI features will fail until a key is set. "
+              "Run: python -m content_machine doctor")
+    print(f"Content Machine: http://{args.host}:{args.port}")
     uvicorn.run(
         "content_machine.api.app:app",
         host=args.host,
@@ -646,7 +668,11 @@ def _build_parser() -> argparse.ArgumentParser:
     # serve
     p_serve = sub.add_parser("serve", help="Run the FastAPI backend and UI server.")
     p_serve.add_argument("--host", default="127.0.0.1", help="Host to bind (default: 127.0.0.1)")
-    p_serve.add_argument("--port", type=int, default=8000, help="Port to bind (default: 8000)")
+    p_serve.add_argument("--port", type=int, default=8080,
+                         help="Port to bind (default: 8080, where the Vite dev proxy expects it)")
+
+    # doctor
+    sub.add_parser("doctor", help="Check Python, .env, AI provider keys and the UI build.")
     p_serve.add_argument("--reload", action="store_true", help="Enable auto-reload for dev.")
 
     # humanize
@@ -724,6 +750,7 @@ def main() -> None:
         "lessons": _cmd_lessons,
         "distribute": _cmd_distribute,
         "serve": _cmd_serve,
+        "doctor": _cmd_doctor,
         "humanize": _cmd_humanize,
         "idea-bank": _cmd_idea_bank,
         "imageprompts": _cmd_imageprompts,

@@ -37,7 +37,7 @@ python -m content_machine serve --port 8080
 
 Notes verified in source:
 
-- The `serve` subcommand wraps `uvicorn.run("content_machine.api.app:app", ...)`. Its argparse defaults are `--host 127.0.0.1` and `--port 8000`; the README command passes `--port 8080` explicitly because the Vite dev proxy and the documented workflow expect the backend on 8080. If you run on a different port, keep it consistent with `BACKEND_PORT` in dev mode.
+- The `serve` subcommand wraps `uvicorn.run("content_machine.api.app:app", ...)`. Its argparse defaults are `--host 127.0.0.1` and `--port 8080`, matching the Vite dev proxy. If you run on a different port, keep it consistent with `BACKEND_PORT` in dev mode.
 - `--reload` is available for development.
 - After `npm run build`, the same process serves the UI: `content_machine/api/app.py` mounts `/assets` from `ui/dist` and has a catch-all route returning `ui/dist/index.html` for SPA routing, both guarded on `ui/dist` existing. Without a build you get the API only.
 - Open `http://localhost:8080`.

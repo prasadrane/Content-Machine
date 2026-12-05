@@ -128,51 +128,58 @@ Content-Machine/
 
 ## Quickstart
 
-### Prerequisites
-- Python 3.11+
-- Node.js 22+
-- Intel/AMD CPU or Apple Silicon (no GPU required; ASR runs CPU-int8)
+You need Python 3.11+ and one free AI key. Node.js 22+ is only needed to rebuild the UI (a built copy is committed). No GPU required.
 
-### Installation
+### 1. Get a free AI key (2 minutes)
+
+Any one of these works; more than one gives automatic fallback when a free quota runs out:
+
+| Provider | Get a key | Notes |
+| --- | --- | --- |
+| Groq | [console.groq.com/keys](https://console.groq.com/keys) | Fast; `GROQ_API_KEY` |
+| Google Gemini | [aistudio.google.com/apikey](https://aistudio.google.com/apikey) | `GEMINI_API_KEY` |
+| OpenRouter | [openrouter.ai/keys](https://openrouter.ai/keys) | Free models, 50 requests/day; `OPENROUTER_API_KEY` |
+| Cloudflare Workers AI | [setup guide](docs/implementation/cloudflare-workers-ai-setup.md) | `CLOUDFLARE_ACCOUNT_ID` + `CLOUDFLARE_API_TOKEN` |
+
+### 2. Install with one command
 
 ```bash
-# 1. Clone repository
 git clone https://github.com/prasadrane/Content-Machine.git
 cd Content-Machine
+./scripts/setup.sh                 # macOS / Linux / WSL
+# Windows PowerShell:
+# powershell -ExecutionPolicy Bypass -File scripts\setup.ps1
+```
 
-# 2. Setup Python environment
+The script creates `.venv`, installs dependencies, copies `.env.example` to `.env`, builds the UI if npm is available, and runs a setup check.
+
+### 3. Add your key and start
+
+Put your key in `.env` (for example `GROQ_API_KEY=gsk_...`), then:
+
+```bash
+.venv/bin/python -m content_machine doctor   # every line should say [ok]
+.venv/bin/python -m content_machine serve    # Windows: .venv\Scripts\python -m content_machine serve
+```
+
+Open **http://127.0.0.1:8080**.
+
+### How model routing works
+
+With any free key set, every model role (writer, scanner, council judges) uses the free providers first and falls through to the next one on a rate limit or unusable output. Order: Cloudflare Workers AI, Gemini, Groq, OpenRouter; change it with `CONTENT_MACHINE_AI_PROVIDERS=groq,gemini`. If a provider renames a model, override it with `<PROVIDER>_MODEL_STRONG` / `_FAST` (see `.env.example`).
+
+A paid Anthropic Messages-protocol relay is optional. If `ANTHROPIC_BASE_URL` and `ANTHROPIC_AUTH_TOKEN` are set it becomes the last-resort fallback, using the models in `config.json`. `CONTENT_MACHINE_AI=relay` uses only the relay.
+
+### Manual install
+
+```bash
 python -m venv .venv
-source .venv/bin/activate  # On Windows: .venv\Scripts\activate
+source .venv/bin/activate          # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
-
-# 3. Build UI
-cd ui
-npm install
-npm run build
-cd ..
+cp .env.example .env               # then add a key
+npm --prefix ui ci && npm --prefix ui run build   # optional: rebuild the UI
+python -m content_machine serve
 ```
-
-### Configuration
-
-Content Machine runs on free LLM tiers. Copy the template and add at least one free key:
-
-```bash
-cp .env.example .env
-# then set one or more of: GROQ_API_KEY, GEMINI_API_KEY, OPENROUTER_API_KEY,
-# CLOUDFLARE_ACCOUNT_ID + CLOUDFLARE_API_TOKEN
-```
-
-With any free key set, every model role (writer, scanner, council judges) uses the free providers first and falls through to the next one on a rate limit or unusable output. Order: Cloudflare Workers AI, Gemini, Groq, OpenRouter; change it with `CONTENT_MACHINE_AI_PROVIDERS=groq,gemini`.
-
-A paid Anthropic Messages-protocol relay is optional. If `ANTHROPIC_BASE_URL` and `ANTHROPIC_AUTH_TOKEN` are set it becomes the last-resort fallback, using the models in `config.json`. `CONTENT_MACHINE_AI=relay` uses only the relay, as before.
-
-### Launch Server
-
-```bash
-python -m content_machine serve --port 8080
-```
-
-Open **`http://localhost:8080`** in your browser.
 
 ### Development mode
 
@@ -180,7 +187,7 @@ Run backend and frontend with hot reload:
 
 ```bash
 # Terminal 1: backend
-python -m uvicorn content_machine.api.app:app --port 8080
+python -m content_machine serve --reload
 
 # Terminal 2: UI dev server
 cd ui

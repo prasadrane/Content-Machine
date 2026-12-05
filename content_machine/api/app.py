@@ -333,8 +333,19 @@ def health():
 def api_meta():
     import os
 
+    from content_machine.diagnostics import ai_status
+
     demo = os.environ.get("DEMO_MODE") == "1"
-    return {"demo_mode": demo, "llm": "gemini" if demo else "relay"}
+    try:
+        status = ai_status()
+    except Exception:  # meta must never fail the page
+        status = {"active": "gemini" if demo else "relay", "free_providers": [], "ready": False}
+    meta = {"demo_mode": demo, "llm": status["active"], "ai_ready": status["ready"]}
+    from content_machine.workflow.access import _hosted_deployment
+
+    if not _hosted_deployment():  # local only: which free providers are wired up
+        meta["ai_providers"] = status["free_providers"]
+    return meta
 
 
 def _clean_list(items: list[str]) -> list[str]:
