@@ -93,6 +93,16 @@ grounding report, the review composites, the outcome,
 any pending input and the timeline (`events`: one entry per finished node with a
 plain-language summary, provider attempts and scores).
 
+## Evals
+
+`python -m content_machine eval` replays the golden cases in `evals/cases`
+through the real agent with recorded model outputs and runs deterministic
+checks (format limits, banned phrases, author invariants, grounding, invented
+facts absent, asks the author when needed, budgets, routing). CI runs it on
+every PR and uploads the report. `--live` runs the same checks against real
+providers; `--calibrate` measures how well each Council judge agrees with your
+own accept/reject labels. Details: [evals/README.md](../evals/README.md).
+
 ## Limits today
 
 - Local mode only. Hosted deployments return `503 agent_unavailable_hosted`

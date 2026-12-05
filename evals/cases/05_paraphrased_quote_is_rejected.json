@@ -1,0 +1,61 @@
+{
+  "destination": "linkedin",
+  "format": "linkedin_post",
+  "notes": "We moved the ingest queue to a bounded buffer of 500 items. When the buffer filled, producers slowed down instead of crashing the worker. Latency rose a little during spikes, but the worker stopped running out of memory.",
+  "sources": [
+    {
+      "url": "https://example.org/backpressure",
+      "title": "Backpressure explained",
+      "excerpt": "A bounded queue applies backpressure to producers when it is full, trading latency for stability."
+    }
+  ],
+  "title": "Queues, paraphrase",
+  "description": "A researcher that paraphrases instead of quoting gets no credit; the claim goes to the author.",
+  "expect": {
+    "asks_author": true,
+    "route_reasons": [
+      "passed_gate"
+    ]
+  },
+  "cassette": {
+    "brief": {
+      "angle": "Bounded queues trade a little latency for a lot of stability",
+      "audience": "Backend engineers running ingest pipelines",
+      "key_points": [
+        "A bounded buffer turns overload into slowdown",
+        "The cost is latency during spikes"
+      ],
+      "claims": [
+        {
+          "text": "Bounded queues apply backpressure to producers",
+          "support": "source"
+        }
+      ],
+      "questions_for_author": []
+    },
+    "research": {
+      "Bounded queues apply backpressure to producers": [
+        {
+          "action": "answer",
+          "passage_id": "src-s0:1",
+          "quote": "Queues with limits push back on whoever is producing"
+        }
+      ]
+    },
+    "drafts": [
+      [
+        "We capped our ingest queue at 500 items. When it filled, producers slowed down instead of crashing the worker, and the out-of-memory restarts stopped. The price was a little extra latency during spikes. A bounded queue turns overload into backpressure, which is a trade I will take every time. #backend #distributedsystems"
+      ]
+    ],
+    "reviews": [
+      {
+        "score": 9.1
+      }
+    ],
+    "grounding": [
+      {
+        "claims": []
+      }
+    ]
+  }
+}

@@ -1,0 +1,3 @@
+text,label
+"We capped our ingest queue at 500 items. Overload became slowdown instead of crashes.",accept
+"Queues are good. We used one. It helped.",reject

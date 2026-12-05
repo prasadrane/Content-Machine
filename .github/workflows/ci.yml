@@ -40,6 +40,15 @@ jobs:
           ruff check --select F821,F841 content_machine api tools
       - name: Run tests
         run: python -m pytest tests -q
+      - name: Agent eval suite (offline replay, regression gate)
+        run: python -m content_machine eval --out eval-report.json
+      - name: Upload eval report
+        if: always() && matrix.python-version == '3.13'
+        uses: actions/upload-artifact@v4
+        with:
+          name: agent-eval-report
+          path: eval-report.json
+          if-no-files-found: ignore
 
   ui:
     runs-on: ubuntu-latest
