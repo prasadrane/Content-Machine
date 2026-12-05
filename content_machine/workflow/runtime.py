@@ -50,11 +50,33 @@ def _router_and_config():
     return make_router(cfg), cfg
 
 
-def generate(snapshot, *, execution=None):
+def generate(snapshot, *, execution=None, guidance=None):
     router, cfg = _router_and_config()
     if execution is not None:
         router = execution.wrap_router(router)
-    return generate_proposal(snapshot, router, [cfg.models.writer])
+    if guidance is None:
+        return generate_proposal(snapshot, router, [cfg.models.writer])
+    return generate_proposal(snapshot, router, [cfg.models.writer], guidance=guidance)
+
+
+def plan(snapshot, *, execution=None):
+    """Agent planning step: one structured brief from the frozen editorial input."""
+    from content_machine.agent.brief import plan_brief
+    router, cfg = _router_and_config()
+    if execution is not None:
+        router = execution.wrap_router(router)
+    return plan_brief(snapshot, router, [cfg.models.writer])
+
+
+def get_agent_planner(app):
+    """The agent planner, honouring an injected ``app.state.agent_planner`` seam."""
+    if hasattr(app.state, 'agent_planner'):
+        provider = app.state.agent_planner
+        return provider if callable(provider) else None
+    mode = ai_mode()
+    if mode == 'off' or (mode == 'auto' and not free_ai_available()):
+        return None
+    return plan
 
 
 def review(snapshot, *, execution=None):

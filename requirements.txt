@@ -15,6 +15,10 @@ PyJWT[crypto]>=2.10,<3
 psycopg[binary]>=3.3.8,<4
 numpy>=1.26
 openpyxl>=3.1
+# Agent orchestration (content_machine/agent): capped below the next major so a
+# breaking release cannot reach CI unannounced.
+langgraph>=1.2,<2
+langgraph-checkpoint-sqlite>=3,<4
 # Optional, NOT installed by default (heavy; serverless never needs it):
 # lazy function-level imports in connectors/linkedin_session.py + linkedin_public.py.
 # For local browser session sync / zero-auth bridge:

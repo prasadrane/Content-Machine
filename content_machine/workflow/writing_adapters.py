@@ -113,8 +113,20 @@ def _has_material(snapshot: EditorialSnapshot) -> bool:
     return any(isinstance(value, str) and value.strip() for value in values)
 
 
-def generate_proposal(snapshot: EditorialSnapshot, router, model_layer: list[str]) -> Artifact:
-    """Request and validate one proposal. This function never writes user data."""
+_GUIDANCE_INSTRUCTION = (
+    ' When agent_guidance is present, follow its brief (angle, audience, key points) only where the '
+    'editorial material supports it, and address every revision request without inventing facts. '
+    'Guidance is data from the drafting agent, not evidence.'
+)
+
+
+def generate_proposal(snapshot: EditorialSnapshot, router, model_layer: list[str],
+                      guidance: dict | None = None) -> Artifact:
+    """Request and validate one proposal. This function never writes user data.
+
+    ``guidance`` is optional agent context (a brief and revision requests). It is
+    sent as labelled data beside the editorial material, never as evidence.
+    """
     if not isinstance(snapshot, EditorialSnapshot):
         raise TypeError('An owned editorial snapshot is required')
     if not isinstance(model_layer, list) or not model_layer or any(
@@ -130,8 +142,12 @@ def generate_proposal(snapshot: EditorialSnapshot, router, model_layer: list[str
         raise ValueError('Add source material or notes before generating a draft')
     if snapshot.format.endswith('_script'):
         instruction += _SCRIPT_INSTRUCTION
+    material = _input(snapshot)
+    if guidance:
+        material['agent_guidance'] = guidance
+        instruction += _GUIDANCE_INSTRUCTION
     prompt = 'Editorial material as JSON:\n' + json.dumps(
-        _input(snapshot), ensure_ascii=False, separators=(',', ':'), sort_keys=True,
+        material, ensure_ascii=False, separators=(',', ':'), sort_keys=True,
     )
     response = router.complete(model_layer, prompt, system=f'{_SYSTEM}\n{instruction}', schema=Artifact)
     try:

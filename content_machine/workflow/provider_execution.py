@@ -103,16 +103,16 @@ class ProviderExecution:
         return cls(metered=metered, subject_id=principal.owner_id, operation_id=operation_id,
                    connection_factory=factory)
 
-    def invoke(self, provider, snapshot):
+    def invoke(self, provider, snapshot, **kwargs):
         from content_machine.workflow import runtime
         try:
-            if provider in (runtime.generate, runtime.review):
-                result = provider(snapshot, execution=self)
+            if provider in (runtime.generate, runtime.review, runtime.plan):
+                result = provider(snapshot, execution=self, **kwargs)
             elif self.metered:
                 raise WorkflowError(503, 'guest_provider_unavailable',
                                     'Guest AI requires the approved free provider. Continue manually.')
             else:
-                result = provider(snapshot)
+                result = provider(snapshot, **kwargs)
         except Exception:
             if self.failure is not None:
                 raise self.failure from None

@@ -40,6 +40,7 @@ from content_machine.workflow.http import (
     workflow_validation_response,
 )
 from content_machine.workflow.routes import router as workflow_router
+from content_machine.agent.routes import router as agent_router
 from content_machine.workflow.legacy_boundary import LegacyBoundaryMiddleware
 from content_machine.interview.engine import InterviewProviderError
 from content_machine.humanize.transformer import HumanizeProviderError
@@ -95,6 +96,7 @@ def demo_council_max_iterations(requested: int | None) -> int:
 
 app = FastAPI(title="Content Machine", version="0.1.0")
 app.include_router(workflow_router)
+app.include_router(agent_router)
 app.add_middleware(LegacyBoundaryMiddleware)
 
 
