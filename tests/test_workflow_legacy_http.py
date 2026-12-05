@@ -6,11 +6,13 @@ from fastapi.testclient import TestClient
 from content_machine.api.app import app
 from starlette.routing import Mount
 
+from content_machine.workflow.legacy_boundary import iter_routes
+
 
 class LegacyHttpTest(unittest.TestCase):
     def test_registered_surface_inventory(self):
         """Print the audited registration rather than infer it from source grep."""
-        for route in app.routes:
+        for route in iter_routes(app.routes):
             methods = ','.join(sorted(getattr(route, 'methods', ()) or ())) or 'MOUNT'
             print(f'C47_ROUTE {methods} {route.path}')
             self.assertTrue(route.path.startswith('/api/') or route.path in {
@@ -31,7 +33,7 @@ class LegacyHttpTest(unittest.TestCase):
              patch('content_machine.api.app._make_router') as router, \
              patch('content_machine.api.app.ProfileManager') as profile, TestClient(app) as client:
             audited = []
-            for route in app.routes:
+            for route in iter_routes(app.routes):
                 path = route.path
                 if not path.startswith('/api/') or path.startswith('/api/workflow/') or path in {'/api/health', '/api/meta'}:
                     continue
