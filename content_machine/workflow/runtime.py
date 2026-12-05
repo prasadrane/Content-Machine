@@ -59,13 +59,13 @@ def generate(snapshot, *, execution=None, guidance=None):
     return generate_proposal(snapshot, router, [cfg.models.writer], guidance=guidance)
 
 
-def plan(snapshot, *, execution=None):
+def plan(snapshot, *, execution=None, performance=None):
     """Agent planning step: one structured brief from the frozen editorial input."""
     from content_machine.agent.brief import plan_brief
     router, cfg = _router_and_config()
     if execution is not None:
         router = execution.wrap_router(router)
-    return plan_brief(snapshot, router, [cfg.models.writer])
+    return plan_brief(snapshot, router, [cfg.models.writer], performance=performance)
 
 
 def research(payload, *, execution=None):
