@@ -3,7 +3,7 @@ anthropic==1.4.0
 # only consumer was spikes/spike_structured_outputs.py qwen_client() (function-local import, spike completed).
 # >= pins (not ==): serverless runtimes may resolve newer pythons where
 # exact pins lack prebuilt wheels (pydantic-core maturin source builds).
-pydantic>=2.11.7
+pydantic>=2.14.4
 pydantic-settings>=2.14.1
 requests>=2.32.0
 fastapi>=0.115.0
