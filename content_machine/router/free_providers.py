@@ -37,6 +37,21 @@ def _build_cloudflare(env: Mapping[str, str], timeout_s: float):
         return None
 
 
+def _build_openai_compatible(base_url: str, key_var: str, name: str, extra_headers=None):
+    def build(env: Mapping[str, str], timeout_s: float):
+        key = (env.get(key_var) or "").strip()
+        if not key:
+            return None
+        from content_machine.router.openai_compatible import OpenAICompatibleAdapter
+
+        try:
+            return OpenAICompatibleAdapter(base_url, key, name=name, timeout_s=timeout_s,
+                                           extra_headers=extra_headers)
+        except ValueError:
+            return None
+    return build
+
+
 def _build_gemini(env: Mapping[str, str], timeout_s: float):
     key = (env.get("GEMINI_API_KEY") or "").strip()
     if not key:
@@ -56,8 +71,8 @@ _BUILDERS: dict[str, Callable[[Mapping[str, str], float], Any]] = {
 @dataclass(frozen=True)
 class FreeProvider:
     name: str
-    protocol: str  # 'cloudflare_workers_ai' | 'gemini'
-    pool: str  # 'cloudflare-guest' | 'gemini-guest'
+    protocol: str  # 'cloudflare_workers_ai' | 'gemini' | 'openai_compatible'
+    pool: str  # '<name>-guest'
     unit_label: str
     env_vars: tuple[str, ...]
     native_models: frozenset[str]
@@ -65,6 +80,23 @@ class FreeProvider:
     default_timeout_s: float
     # Optional override of the protocol builder: (env, timeout_s) -> adapter | None.
     builder: Callable[[Mapping[str, str], float], Any] | None = None
+    # Optional env var prefix for model overrides: <PREFIX>_MODEL_STRONG / _FAST.
+    # Lets a user follow a provider's model churn without a code change.
+    model_env_prefix: str | None = None
+    # Whether hosted guest metering may dispatch to this provider. Only
+    # providers with an audited quota policy in workflow/provider_execution.py.
+    guest_allowed: bool = False
+
+    def resolved_aliases(self, env: Mapping[str, str] | None = None) -> dict[str, str]:
+        """Alias map with any non-empty <PREFIX>_MODEL_STRONG/_FAST override applied."""
+        env = os.environ if env is None else env
+        aliases = dict(self.aliases)
+        if self.model_env_prefix:
+            for alias, suffix in ((STRONG, "STRONG"), (FAST, "FAST")):
+                value = env.get(f"{self.model_env_prefix}_MODEL_{suffix}")
+                if isinstance(value, str) and value.strip():
+                    aliases[alias] = value.strip()
+        return aliases
 
     def cost(self, max_input_bytes: int, max_tokens: int) -> int:
         """Conservative per-call cost in this provider's pool units."""
@@ -97,6 +129,7 @@ REGISTRY: list[FreeProvider] = [
         native_models=frozenset({"@cf/qwen/qwen3.8-27b"}),
         aliases={STRONG: "@cf/qwen/qwen3.8-27b", FAST: "@cf/qwen/qwen3.8-27b"},
         default_timeout_s=30.0,
+        guest_allowed=True,
     ),
     FreeProvider(
         name="gemini",
@@ -107,6 +140,39 @@ REGISTRY: list[FreeProvider] = [
         native_models=frozenset({"gemini-2.5-flash", "gemini-2.5-flash-lite"}),
         aliases={STRONG: "gemini-2.5-flash", FAST: "gemini-2.5-flash-lite"},
         default_timeout_s=25.0,
+        model_env_prefix="GEMINI",
+        guest_allowed=True,
+    ),
+    # Groq free plan (https://console.groq.com/keys). Production chat models per
+    # console.groq.com/docs/models (checked 2026-12-05); override with
+    # GROQ_MODEL_STRONG / GROQ_MODEL_FAST.
+    FreeProvider(
+        name="groq",
+        protocol="openai_compatible",
+        pool="groq-guest",
+        unit_label="requests",
+        env_vars=("GROQ_API_KEY",),
+        native_models=frozenset({"llama-3.3-70b-versatile", "llama-3.1-8b-instant"}),
+        aliases={STRONG: "llama-3.3-70b-versatile", FAST: "llama-3.1-8b-instant"},
+        default_timeout_s=30.0,
+        builder=_build_openai_compatible("https://api.groq.com/openai/v1", "GROQ_API_KEY", "groq"),
+        model_env_prefix="GROQ",
+    ),
+    # OpenRouter free models (https://openrouter.ai/keys). `openrouter/free`
+    # routes to an available free model (openrouter.ai/docs/faq, checked
+    # 2026-12-05); free use is capped at 50 requests/day without credits.
+    FreeProvider(
+        name="openrouter",
+        protocol="openai_compatible",
+        pool="openrouter-guest",
+        unit_label="requests",
+        env_vars=("OPENROUTER_API_KEY",),
+        native_models=frozenset({"openrouter/free"}),
+        aliases={STRONG: "openrouter/free", FAST: "openrouter/free"},
+        default_timeout_s=45.0,
+        builder=_build_openai_compatible("https://openrouter.ai/api/v1", "OPENROUTER_API_KEY",
+                                         "openrouter", extra_headers={"X-Title": "Content Machine"}),
+        model_env_prefix="OPENROUTER",
     ),
 ]
 
@@ -130,8 +196,12 @@ def free_ai_available(env: Mapping[str, str] | None = None) -> bool:
     return bool(available_providers(env))
 
 
-def provider_for(protocol: str, model: str) -> FreeProvider | None:
+def provider_for(protocol: str, model: str, name: str | None = None) -> FreeProvider | None:
+    """Registry entry for a route. Pass the route ``name`` when several
+    providers share a protocol (e.g. Groq and OpenRouter)."""
     for provider in REGISTRY:
+        if name is not None and provider.name != name:
+            continue
         if provider.protocol == protocol and (model in provider.native_models or model in provider.aliases):
             return provider
     return None
@@ -140,34 +210,56 @@ def provider_for(protocol: str, model: str) -> FreeProvider | None:
 class AliasAdapter:
     """Translate free-strong/free-fast to a provider's native model id."""
 
-    def __init__(self, provider: FreeProvider, adapter: Any):
+    def __init__(self, provider: FreeProvider, adapter: Any, aliases: Mapping[str, str] | None = None):
         self.provider = provider
         self.adapter = adapter
         self.protocol = provider.protocol
+        self.aliases = dict(provider.aliases if aliases is None else aliases)
 
     def complete(self, model, prompt, *, system=None, schema=None, **kwargs):
-        native = self.provider.aliases.get(model, model)
+        native = self.aliases.get(model, model)
         kwargs.setdefault("timeout_s", self.provider.default_timeout_s)
         return self.adapter.complete(model=native, prompt=prompt, system=system, schema=schema, **kwargs)
 
 
-def build_free_router(
-    env: Mapping[str, str] | None = None, base_cfg: AppConfig | None = None
-) -> tuple[ModelRouter, AppConfig]:
+def free_routes(env: Mapping[str, str] | None = None) -> dict[str, Route]:
+    """One alias-translating Route per available free provider, in order."""
     env = os.environ if env is None else env
     routes: dict[str, Route] = {}
     for provider in available_providers(env):
         adapter = provider.build(env)
         if adapter is not None:
             routes[provider.name] = Route(
-                name=provider.name, protocol=provider.protocol, adapter=AliasAdapter(provider, adapter)
+                name=provider.name, protocol=provider.protocol,
+                adapter=AliasAdapter(provider, adapter, provider.resolved_aliases(env)),
             )
+    return routes
+
+
+def missing_provider_message() -> str:
+    wanted = sorted({v for p in REGISTRY for v in p.env_vars})
+    return ("No free AI provider is configured. Set credentials for at least one provider "
+            "(environment variables: " + ", ".join(wanted) + ").")
+
+
+def apply_free_models(cfg: AppConfig) -> AppConfig:
+    """Point every model role at the free-strong/free-fast aliases (in place)."""
+    cfg.models.writer = STRONG
+    cfg.models.scanner = FAST
+    cfg.models.video_long = STRONG
+    cfg.models.council = {
+        slot: FAST if "flash" in str(model).lower() else STRONG
+        for slot, model in cfg.models.council.items()
+    }
+    return cfg
+
+
+def build_free_router(
+    env: Mapping[str, str] | None = None, base_cfg: AppConfig | None = None
+) -> tuple[ModelRouter, AppConfig]:
+    routes = free_routes(env)
     if not routes:
-        wanted = sorted({v for p in REGISTRY for v in p.env_vars})
-        raise RuntimeError(
-            "No free AI provider is configured. Set credentials for at least one provider "
-            "(environment variables: " + ", ".join(wanted) + ")."
-        )
+        raise RuntimeError(missing_provider_message())
     router = ModelRouter(
         routes=routes,
         route_models={"*": list(routes)},
@@ -176,11 +268,5 @@ def build_free_router(
     cfg = (base_cfg if base_cfg is not None else load_config()).model_copy(deep=True)
     cfg.routes = {}  # never carry relay/messages or any paid route
     cfg.route_models = {}
-    cfg.models.writer = STRONG
-    cfg.models.scanner = FAST
-    cfg.models.video_long = STRONG
-    cfg.models.council = {
-        slot: FAST if "flash" in str(model).lower() else STRONG
-        for slot, model in cfg.models.council.items()
-    }
+    apply_free_models(cfg)
     return router, cfg

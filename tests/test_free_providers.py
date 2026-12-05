@@ -195,3 +195,39 @@ def test_extensibility_third_provider_is_picked_up(monkeypatch):
     router.routes["cloudflare_workers_ai"].adapter.adapter = Scripted(ProviderRejected("down"))
     assert router.complete(["free-strong"], "hi") == "from-third"
     assert third.calls[0] == ("dummy-1", {"timeout_s": 10.0})
+
+
+# --- Groq / OpenRouter (OpenAI-compatible) -----------------------------------
+
+GROQ = {"GROQ_API_KEY": "gsk-test"}
+OR = {"OPENROUTER_API_KEY": "or-test"}
+
+
+def test_openai_compatible_providers_are_available_after_existing_ones():
+    assert names({**CF, **GEM, **GROQ, **OR}) == ["cloudflare_workers_ai", "gemini", "groq", "openrouter"]
+    assert names(GROQ) == ["groq"]
+    assert names({**OR, fp.ENV_ORDER: "openrouter,gemini"}) == ["openrouter"]
+    adapter = next(p for p in fp.REGISTRY if p.name == "groq").build(GROQ)
+    assert adapter.__class__.__name__ == "OpenAICompatibleAdapter"
+    assert adapter._url == "https://api.groq.com/openai/v1/chat/completions"
+
+
+def test_model_env_overrides_apply_per_provider():
+    groq = next(p for p in fp.REGISTRY if p.name == "groq")
+    assert groq.resolved_aliases({}) == groq.aliases
+    env = {**GROQ, "GROQ_MODEL_STRONG": " openai/gpt-oss-120b ", "GROQ_MODEL_FAST": ""}
+    resolved = groq.resolved_aliases(env)
+    assert resolved["free-strong"] == "openai/gpt-oss-120b"
+    assert resolved["free-fast"] == groq.aliases["free-fast"]
+    routes = fp.free_routes(env)
+    assert routes["groq"].adapter.aliases["free-strong"] == "openai/gpt-oss-120b"
+
+
+def test_provider_for_disambiguates_shared_protocol_by_route_name():
+    assert fp.provider_for("openai_compatible", "free-strong", "openrouter").name == "openrouter"
+    assert fp.provider_for("openai_compatible", "free-strong", "groq").name == "groq"
+
+
+def test_only_audited_providers_allow_guest_metering():
+    allowed = {p.name for p in fp.REGISTRY if p.guest_allowed}
+    assert allowed == {"cloudflare_workers_ai", "gemini"}

@@ -31,8 +31,55 @@ from content_machine.router.messages_adapter import MessagesAdapter
 logger = logging.getLogger(__name__)
 
 
+class _MappedModels:
+    """Translate free-strong/free-fast to the relay's own model names."""
+
+    def __init__(self, adapter: Any, model_map: dict[str, str]):
+        self.adapter = adapter
+        self.model_map = dict(model_map)
+
+    def complete(self, model, prompt, **kwargs):
+        kwargs.pop("timeout_s", None)  # free-provider hint; the relay client has its own
+        return self.adapter.complete(model=self.model_map.get(model, model), prompt=prompt, **kwargs)
+
+
+def _relay_credentials(rc) -> tuple[str, str]:
+    base_url = os.environ.get(rc.base_url_env, "") if rc.base_url_env else rc.base_url or ""
+    auth_token = os.environ.get(rc.auth_token_env, "") if rc.auth_token_env else rc.auth_token or ""
+    api_key = os.environ.get(rc.api_key_env, "") if rc.api_key_env else rc.api_key or ""
+    return base_url, auth_token or api_key
+
+
+def _make_free_router(cfg: AppConfig) -> ModelRouter:
+    """Free providers first, then any configured relay as a paid fallback."""
+    from content_machine.router.free_providers import free_routes
+
+    routes: dict = dict(free_routes())
+    for name, rc in cfg.routes.items():
+        if rc.protocol != "messages" or name in routes:
+            continue
+        base_url, token = _relay_credentials(rc)
+        if not base_url or not token:
+            continue  # unconfigured relay placeholder: never a route
+        adapter = MessagesAdapter(base_url=base_url, auth_token=token)
+        routes[name] = Route(name=name, protocol=rc.protocol,
+                             adapter=_MappedModels(adapter, cfg.relay_model_map))
+    return ModelRouter(
+        routes=routes,
+        route_models={"*": list(routes)},
+        preferred_max_latency_s=cfg.thresholds.preferred_max_latency_s,
+        fallthrough_model_errors=True,
+    )
+
+
 def make_router(cfg: AppConfig) -> ModelRouter:
-    """Build a ModelRouter from an already-loaded AppConfig / environment."""
+    """Build a ModelRouter from an already-loaded AppConfig / environment.
+
+    In free mode (``cfg.ai_mode == "free"``, set by load_config) free
+    providers are tried first and a configured relay is the last resort.
+    """
+    if cfg.ai_mode == "free":
+        return _make_free_router(cfg)
     routes: dict = {}
     for name, rc in cfg.routes.items():
         base_url = os.environ.get(rc.base_url_env, "") if rc.base_url_env else rc.base_url or ""
