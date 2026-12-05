@@ -6,7 +6,7 @@ Local-first editorial pipeline that turns an engineer's own signals (feeds, repo
 
 **The invariant.** AI is used for extraction, synthesis, and editorial review, anchored in real human experience (transcripts, connector items, the author's approved drafts). It is never an unconstrained text generator. Output that cannot be traced to an input is a bug.
 
-**What it does not do.** It never posts anything, and the UI will not generate channel derivatives until you approve the exact text. Judge scores are a workflow aid for deciding where a draft needs work, not a guarantee of quality; the human reads and decides.
+**What it does not do.** It never posts on its own. The optional [Buffer integration](#scheduling-with-buffer-optional) sends only an approved version, unchanged, when you press Schedule. The UI will not generate channel derivatives until you approve the exact text. Judge scores are a workflow aid for deciding where a draft needs work, not a guarantee of quality; the human reads and decides.
 
 [![CI](https://github.com/prasadrane/Content-Machine/actions/workflows/ci.yml/badge.svg)](https://github.com/prasadrane/Content-Machine/actions/workflows/ci.yml)
 ![Python 3.11](https://img.shields.io/badge/Python-3.11-blue)
@@ -195,6 +195,16 @@ npm run dev
 ```
 
 Vite proxies `/api` to the backend (`BACKEND_PORT`, default `8080`); the dev server listens on `PORT` (default `5174`).
+
+### Scheduling with Buffer (optional)
+
+If you use [Buffer](https://buffer.com) (its free plan includes one API key), you can schedule an approved post straight from the Workflow tab:
+
+1. In Buffer, open Settings > API and create an API key.
+2. Add it to `.env` as `BUFFER_API_KEY=...` and restart `serve`.
+3. On an approved item's export screen, open **Schedule with Buffer**, pick channels, and choose the next queue slot or a specific time.
+
+The server loads the approved, digest-checked text itself, so nothing else can be sent. Threads (multi-post exports) aren't supported yet. Buffer scheduling is available only when running locally, never on a hosted deployment.
 
 ## CLI Usage
 
