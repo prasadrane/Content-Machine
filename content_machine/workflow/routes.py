@@ -27,6 +27,7 @@ from content_machine.workflow.guest_transfer_routes import router as guest_trans
 from content_machine.workflow.guest_transfer import transferred_example_labels
 from content_machine.workflow.access import resolve_principal
 from content_machine.workflow.action_routes import router as action_router
+from content_machine.workflow.buffer_routes import router as buffer_router
 from content_machine.workflow.discovery_routes import router as discovery_router
 from content_machine.workflow.preference_routes import router as preference_router
 from content_machine.workflow.operation_recovery import router as operation_recovery_router
@@ -209,5 +210,6 @@ router.include_router(writing_router)
 router.include_router(operation_recovery_router)
 router.include_router(guest_router)
 router.include_router(guest_transfer_router)
+router.include_router(buffer_router)
 
 __all__ = ["router"]
