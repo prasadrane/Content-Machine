@@ -1,18 +1,17 @@
 # Content Machine
 
-Local-first editorial pipeline that turns an engineer's own signals (feeds, repos, voice notes, past posts) into technical posts, with a panel of LLM judges scoring each draft against a fixed rubric and a human deciding what ships.
+An editorial agent for engineers who want to post about their real work. It turns your own notes, sources and past results into a technical post through a multi-step LangGraph workflow: it plans a brief, researches every claim against your material in parallel, asks you when nothing backs a claim, drafts, gets a council of judges and a grounding critic to check the draft, revises under a code-owned policy, and stops for your approval. It learns from how posts actually perform.
 
-**The problem.** Prompting a model for "a LinkedIn post" yields fluent, generic text with no stake behind it. Content Machine does not generate from nothing.
+**The business problem.** Engineers who should be visible (job seekers, consultants, staff engineers) don't post because writing takes hours, and prompting a model for "a LinkedIn post" gives fluent, generic text with no stake behind it, which hurts credibility more than silence. The two failure modes are *no post* and *a post that sounds like everyone else's or states things you never did*.
 
-**The invariant.** AI is used for extraction, synthesis, and editorial review, anchored in real human experience (transcripts, connector items, the author's approved drafts). It is never an unconstrained text generator. Output that cannot be traced to an input is a bug.
+**What the agent optimises for.** Every factual claim in a draft has to trace to something you wrote or a source excerpt you added, quoted verbatim and checked in code. Claims with no support are either answered by you or left out. Output that cannot be traced to an input is a bug, and the eval suite fails CI when one gets through.
 
-**What it does not do.** It never posts on its own. The optional [Buffer integration](#scheduling-with-buffer-optional) sends only an approved version, unchanged, when you press Schedule. The UI will not generate channel derivatives until you approve the exact text. Judge scores are a workflow aid for deciding where a draft needs work, not a guarantee of quality; the human reads and decides.
+**What it does not do.** It never approves or posts on its own. Approval is a human action on the exact text (digest-checked); the optional [Buffer integration](#scheduling-with-buffer-optional) sends only that approved text, when you press Schedule. Judge scores help you see where a draft needs work; they are not a guarantee of quality.
 
 [![CI](https://github.com/prasadrane/Content-Machine/actions/workflows/ci.yml/badge.svg)](https://github.com/prasadrane/Content-Machine/actions/workflows/ci.yml)
 ![Python 3.11](https://img.shields.io/badge/Python-3.11-blue)
 ![Node 22](https://img.shields.io/badge/Node-22-green)
 ![License MIT](https://img.shields.io/badge/License-MIT-blue)
-![tests](https://img.shields.io/badge/tests-396%20backend%20%C2%B7%2086%20UI%20passing-green)
 [![Live demo](https://img.shields.io/badge/live%20demo-vercel-black?logo=vercel)](https://content-machine-chi-lac.vercel.app)
 
 ## Live Demo
@@ -41,24 +40,65 @@ Governed lessons store:
 
 Screenshots show the seeded demo dataset (`content_machine/demo_seed.py`: public article metadata + synthetic scores, placeholder persona), not production data.
 
+## Agentic workflow
+
+One durable agent run per post. Each node is a plain Python function; LangGraph supplies the state machine, parallel fan-out, human-in-the-loop pauses and checkpoints. The model proposes; code decides what counts as evidence, when to revise and when to stop. Full detail: [docs/agent.md](docs/agent.md).
+
+```mermaid
+flowchart TD
+    subgraph Inputs
+        N["Your notes, experience, source excerpts"]
+        PERF["Past results: ratings, metrics, screenshots, Buffer"]
+    end
+    N --> P["plan: structured brief, claims tagged with expected support"]
+    PERF --> P
+    P --> G{"brief gate: you approve, edit or cancel"}
+    G -->|"Send, one per claim"| R1["researcher"] & R2["researcher"] & R3["researcher ..."]
+    R1 & R2 & R3 --> A{"author gate: questions for unsupported claims"}
+    A --> D["draft with verified evidence only"]
+    D --> REV["council review: 4 judges"]
+    D --> GR["grounding critic: claim to evidence ids"]
+    REV & GR --> RT{"route: code policy"}
+    RT -->|revise| D
+    RT -->|stop| F["ready for your approval"]
+    F --> H(["You approve, export, schedule"])
+    H --> PERF
+```
+
+| Agentic pattern | Where it lives | Why it is there |
+| --- | --- | --- |
+| Planner with structured output | `agent/brief.py` | A typed brief you can read and edit before any drafting spends quota. |
+| Parallel sub-agents (`Send` fan-out) | `agent/graph.py`, `agent/research.py` | One researcher per claim, run concurrently with a cap of 3 for free-tier limits. |
+| Tool use with verification | `agent/material.py` | A BM25 `search_material` tool; a quote only counts if code finds it verbatim in the cited passage. |
+| Human in the loop (`interrupt` / `Command(resume=)`) | `agent/graph.py`, `agent/runner.py` | Pauses for brief approval and for claims only you can back up. |
+| Critic and reflection loop | `agent/grounding.py`, `agent/policy.py` | A grounding critic runs beside the council; unsupported claims force a revision even if scores pass. |
+| Durable execution | `agent/runner.py`, `agent/storage.py` | SQLite checkpoints, leases and idempotent step ids: a run advances a few steps per request and survives restarts. |
+| Evals as a CI gate | `agent/evals.py`, `evals/cases/` | Recorded model outputs replayed through the real graph with 11 deterministic checks on every PR; judge calibration with Cohen's kappa. |
+| Learning from outcomes | `feedback/` | Ratings, typed metrics, analytics screenshots read by a free vision model (confirmed by you), Buffer post metrics and how much you edit drafts feed the planner as context. |
+| MCP server | `mcp_server.py` | Claude Desktop or any MCP client can create items, run the agent and answer its pauses. No approve or publish tools by design. |
+
+Models are free-tier by default (Groq, Gemini, OpenRouter, Cloudflare) with automatic fallback across providers.
+
 ## Architecture
 
-Flow: signals are scored, a draft goes to the 4-judge council, the human reviews the verdicts and either revises or moves the draft on, then channel derivatives are produced and approved edits feed a governed rules store.
+Around the agent, the original pipeline still runs: signals are scored, drafts go to the 4-judge council, the human decides, channel derivatives are produced and approved edits feed a governed rules store.
 
 ```mermaid
 flowchart LR
     FEEDS["Feeds: RSS · GitHub · LinkedIn"] --> ORACLE["Oracle scorer (median of 3 samples)"]
-    ORACLE --> COUNCIL["Writer's Council (4 judges, rubric_v1, gate 9.0 ±0.3)"]
-    COUNCIL --> APPROVE{"Human review & decision"}
-    APPROVE --> |revise| COUNCIL
+    ORACLE --> AGENT["Editorial agent run (LangGraph)"]
+    AGENT --> COUNCIL["Writer's Council (4 judges, rubric_v1, gate 9.0 ±0.3)"]
+    COUNCIL --> AGENT
+    AGENT --> APPROVE{"Human review & approval"}
     APPROVE --> |accept| HUMANIZE["Humanize (anti-AI sanitizer + burstiness)"]
     HUMANIZE --> DIST["Distribution: LinkedIn · X · video · newsletter"]
+    DIST --> BUFFER["Buffer schedule (optional)"]
+    BUFFER --> FEEDBACK["Results: metrics, screenshots, ratings"]
+    FEEDBACK --> AGENT
     DIST --> LESSONS["Lessons store (governed editorial rules)"]
     LESSONS --> COUNCIL
-    DB[("SQLite state")] -.-> ORACLE
-    DB -.-> COUNCIL
-    DB -.-> HUMANIZE
-    DB -.-> DIST
+    MCP["MCP clients"] -.-> AGENT
+    DB[("SQLite state + agent checkpoints")] -.-> AGENT
 ```
 
 ## Subsystems Map
@@ -66,6 +106,9 @@ flowchart LR
 ```
 Content-Machine/
 ├── content_machine/
+│   ├── agent/           # LangGraph editorial agent: planner, parallel researchers, critic, policy, evals
+│   ├── feedback/        # Results loop: ratings, metrics, screenshot vision, Buffer metrics, planner memory
+│   ├── mcp_server.py    # MCP server (stdio) over the local API
 │   ├── oracle/          # Subsystem 1: Signal Ingestion & N-sample Scorer (RSS, GitHub, LinkedIn)
 │   ├── asr/             # Subsystem 2: Voice Intake & CPU-int8 faster-whisper Transcription
 │   ├── interview/       # Subsystem 3: Deep Technical Interview & Thesis Synthesis
@@ -78,8 +121,9 @@ Content-Machine/
 │   ├── router/          # LLM Model Gateway & Anthropic Protocol Messages Adapter
 │   ├── storage/         # SQLite State, Audit Log, Migrations & Local Paths
 │   └── api/             # FastAPI REST Server & Static SPA Serving
+├── evals/               # Agent eval cases (recorded outputs) and calibration labels
 ├── ui/                  # Modular React + Vite + Tailwind CSS Editorial Cockpit
-└── tests/               # 100% Offline-Capable Test Suite (396 backend, 86 UI)
+└── tests/               # Offline test suite (no network, no API keys)
 ```
 
 ## Core Capabilities
@@ -102,7 +146,7 @@ Content-Machine/
   - Burstiness measurement: sentence-length standard deviation computed and reported per output as `burstiness_score`.
 - **Cross-Channel Distribution**: Transforms approved anchor posts into platform-native X/Twitter threads, spoken short-form video scripts (with `[Visual Cue]` and `[Camera Zoom]` markers), and newsletter digests.
 - **Governed Lessons Store**: Editorial rules extracted from draft-vs-published diffs stay `pending` until a human approves them; rules typed by the operator are activated directly. Conflicting rules are flagged by embedding similarity.
-- **Editorial agent runs** (local mode): one durable LangGraph run per workflow item plans a brief, pauses for your approval, drafts, gets a Council review and revises under a code-owned routing policy, one step per request. It stops at "ready for your approval" and never approves or publishes. See [docs/agent.md](docs/agent.md).
+- **Editorial agent runs** (local mode): see [Agentic workflow](#agentic-workflow) and [docs/agent.md](docs/agent.md).
 
 ## Engineering Highlights
 
@@ -118,13 +162,15 @@ Content-Machine/
 | Technology | Responsibility |
 | --- | --- |
 | Python 3.11+ · FastAPI · Uvicorn | Backend engine, REST API, static SPA serving |
+| LangGraph · langgraph-checkpoint-sqlite | Agent state machine, parallel fan-out, interrupts, durable checkpoints |
+| MCP Python SDK | MCP server for Claude Desktop and other MCP clients |
 | Pydantic v2 | Config models and structured-output schemas |
 | `httpx` · `anthropic` SDK · `requests` | Free providers (Groq, OpenRouter, Gemini, Cloudflare), optional relay, feed fetches |
 | SQLite (stdlib `sqlite3`) | All persistent state — no external database service |
 | faster-whisper (optional install) | CPU int8 transcription, run as a CLI subprocess |
 | React 18 · Vite 6 · Tailwind CSS 3 | Editorial cockpit UI |
 | Vitest · Testing Library · jsdom | UI test stack |
-| GitHub Actions | CI: backend pytest job + UI vitest job |
+| GitHub Actions | CI: backend pytest (3.11, 3.13) + agent eval suite + UI vitest |
 | Vercel | Public demo hosting (SPA build + Python API function) |
 
 ## Quickstart
@@ -207,6 +253,17 @@ If you use [Buffer](https://buffer.com) (its free plan includes one API key), yo
 
 The server loads the approved, digest-checked text itself, so nothing else can be sent. Threads (multi-post exports) aren't supported yet. Buffer scheduling is available only when running locally, never on a hosted deployment.
 
+### Use it from Claude Desktop (MCP)
+
+Start `python -m content_machine serve`, then add this to Claude Desktop's `claude_desktop_config.json` (use the Python from your Content Machine environment):
+
+```json
+{"mcpServers": {"content-machine": {"command": "python",
+  "args": ["-m", "content_machine", "mcp", "--api", "http://127.0.0.1:8080"]}}}
+```
+
+Tools: `list_content`, `create_content`, `run_agent`, `continue_run`, `get_run`, `add_results`, `results_summary`. The agent pauses come back to the client as questions for you; approving and scheduling stay in the app.
+
 ## CLI Usage
 
 ```bash
@@ -225,6 +282,12 @@ python -m content_machine lessons diff draft_v1.md published.md
 # Synthesize cross-channel derivative assets
 python -m content_machine distribute post.md --slug my-post
 
+# Run the agent eval suite offline (what CI runs); --live uses real providers
+python -m content_machine eval
+
+# Serve the MCP tools over stdio (needs `serve` running)
+python -m content_machine mcp
+
 # Generate per-post image prompts (§28) for the Windmill Idea Bank
 python -m content_machine imageprompts "path/to/Prasad Windmill Idea Bank.xlsx" --rows 2-26
 # Preview without writing: add --dry-run
@@ -232,19 +295,19 @@ python -m content_machine imageprompts "path/to/Prasad Windmill Idea Bank.xlsx" 
 
 ## Quality Gates
 
-- **Offline test suite**: 100% offline-capable, zero live network access or API calls — 396 backend tests, 86 UI tests. Scope and run details: [docs/testing.md](docs/testing.md).
+- **Offline test suite**: no live network access or API calls; run counts are in CI. Scope and run details: [docs/testing.md](docs/testing.md).
   ```bash
   python -m pytest tests -q   # backend (also: python -m unittest discover -s tests)
   cd ui && npx vitest run     # frontend
   ```
-- **CI**: GitHub Actions on `ubuntu-latest` — backend pytest job and UI vitest job on every push/PR (`.github/workflows/ci.yml`).
+- **CI**: GitHub Actions on `ubuntu-latest` — backend pytest, the agent eval suite (`python -m content_machine eval`, report uploaded as an artifact) and UI vitest on every push/PR (`.github/workflows/ci.yml`).
 - **Doc-drift guard**: `tests/test_doc_drift.py` pins documentation claims to code and config truth (README judge-model lines vs `config.json`, active-rule cap vs `lessons/store.py`, the 120–280 word-count rule vs `editorial/rules.py`, routable models vs the AGENTS allowlist). Any doc/code divergence fails CI.
 - **Frozen rubric**: `council/rubric_v1.md` is versioned and immutable at runtime; publish gate is raw consensus ≥ 9.0 (margin ±0.3) over at most 3 iterations.
 - **Score normalization**: per-judge raw scores are z-normalized against historical distributions, gated at `n ≥ 30` samples (`normalization_min_samples`), so sparse history never distorts the gate.
 
 ## Documentation
 
-- [docs/agent.md](docs/agent.md) — editorial agent runs: LangGraph graph, statuses, API
+- [docs/agent.md](docs/agent.md) — editorial agent: LangGraph graph, statuses, API, feedback loop, evals, MCP
 - [ARCHITECTURE.md](ARCHITECTURE.md) — subsystem deep-dive, data flow, state model
 - [docs/testing.md](docs/testing.md) — test scope, offline guarantees, how to run
 - [docs/deployment.md](docs/deployment.md) — local and Vercel demo deployment

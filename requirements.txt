@@ -19,6 +19,7 @@ openpyxl>=3.1
 # breaking release cannot reach CI unannounced.
 langgraph>=1.2,<2
 langgraph-checkpoint-sqlite>=3,<4
+mcp>=1.10,<2
 # Optional, NOT installed by default (heavy; serverless never needs it):
 # lazy function-level imports in connectors/linkedin_session.py + linkedin_public.py.
 # For local browser session sync / zero-auth bridge:

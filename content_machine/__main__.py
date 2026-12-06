@@ -588,6 +588,25 @@ def _cmd_imageprompts(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_mcp(args) -> int:
+    """Serve Content Machine's MCP tools over stdio. Logs go to stderr; stdout is the protocol."""
+    from urllib.parse import urlsplit
+
+    host = urlsplit(args.api).hostname or ""
+    if host not in ("127.0.0.1", "localhost", "::1"):
+        print("error: --api must be the local server (127.0.0.1 or localhost); the API only "
+              "trusts loopback requests.", file=sys.stderr)
+        return 2
+    try:
+        import mcp.server.fastmcp  # noqa: F401
+        from content_machine.mcp_server import main as serve_mcp
+    except ImportError:
+        print("error: the MCP server needs the `mcp` package: pip install -r requirements.txt", file=sys.stderr)
+        return 1
+    serve_mcp(api=args.api)
+    return 0
+
+
 def _cmd_eval(args) -> int:
     """Run the agent eval suite (offline replay by default) or judge calibration."""
     import json as _json
@@ -714,6 +733,7 @@ def _build_parser() -> argparse.ArgumentParser:
     p_serve.add_argument("--host", default="127.0.0.1", help="Host to bind (default: 127.0.0.1)")
     p_serve.add_argument("--port", type=int, default=8080,
                          help="Port to bind (default: 8080, where the Vite dev proxy expects it)")
+    p_serve.add_argument("--reload", action="store_true", help="Enable auto-reload for dev.")
 
     # doctor
     sub.add_parser("doctor", help="Check Python, .env, AI provider keys and the UI build.")
@@ -725,7 +745,10 @@ def _build_parser() -> argparse.ArgumentParser:
     p_eval.add_argument("--record", action="store_true", help="Append the score to evals/history.jsonl.")
     p_eval.add_argument("--calibrate", default=None, metavar="LABELS_CSV",
                         help="Calibrate Council judges against your accept/reject labels (live, spends quota).")
-    p_serve.add_argument("--reload", action="store_true", help="Enable auto-reload for dev.")
+
+    p_mcp = sub.add_parser("mcp", help="Run the MCP server (stdio) so Claude Desktop or another MCP client can drive the agent.")
+    p_mcp.add_argument("--api", default="http://127.0.0.1:8080",
+                       help="Address of the running local API from `serve` (default: http://127.0.0.1:8080).")
 
     # humanize
     p_humanize = sub.add_parser("humanize", help="Humanize draft text, stripping AI tells and increasing burstiness.")
@@ -804,6 +827,7 @@ def main() -> None:
         "serve": _cmd_serve,
         "doctor": _cmd_doctor,
         "eval": _cmd_eval,
+        "mcp": _cmd_mcp,
         "humanize": _cmd_humanize,
         "idea-bank": _cmd_idea_bank,
         "imageprompts": _cmd_imageprompts,

@@ -134,6 +134,18 @@ every PR and uploads the report. `--live` runs the same checks against real
 providers; `--calibrate` measures how well each Council judge agrees with your
 own accept/reject labels. Details: [evals/README.md](../evals/README.md).
 
+## MCP server
+
+`python -m content_machine mcp` serves these tools over stdio for Claude Desktop,
+Claude Code or any MCP client: `list_content`, `create_content`, `run_agent`,
+`continue_run`, `get_run`, `add_results`, `results_summary`. It calls the local
+API from `serve` (loopback only), so it has the same access as the web UI.
+`run_agent` and `continue_run` advance the run until it finishes or pauses, and
+return the brief or the author questions for the client to put to you. There is
+no tool to approve, export or schedule: those stay with you in the app. Setup:
+see the README section "Use it from Claude Desktop (MCP)". Code:
+`content_machine/mcp_server.py`; tests: `tests/test_mcp_server.py`.
+
 ## Limits today
 
 - Local mode only. Hosted deployments return `503 agent_unavailable_hosted`
