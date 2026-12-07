@@ -1,89 +1,85 @@
 # Testing
 
-This document describes the test suite as it exists in the repository: the layers, the offline guarantee, the exact commands, and what the CI pipeline runs. All counts and outcomes below were measured by running the suite on 2026-09-09.
+How the test suite is laid out, why it never touches the network, how to run it, and what CI runs. Counts were measured on 2026-12-07 (Linux, Python 3.13, Node 22).
 
 ## Strategy: offline-first
 
-The entire suite runs with zero live network calls and zero real LLM API usage. This is achieved structurally, not by convention:
+The whole suite runs with no live network calls and no real model usage. This is structural, not a convention:
 
-- Every outbound HTTP call in production code goes through `requests` (connectors) or the model router (LLM calls). Tests replace those seams with `unittest.mock.patch` on the exact import location (for example `patch("content_machine.connectors.rss.requests.get")`) and return `MagicMock` responses carrying inline XML/JSON fixtures.
-- API-level tests use FastAPI's `TestClient` (in-process ASGI, no real server socket), with all subsystem calls mocked. The module docstring of `tests/test_api.py` states this explicitly, and 16 of the 30 test files import `TestClient`.
-- Storage tests rely on the `CONTENT_MACHINE_HOME` environment-variable override (declared for this purpose in `content_machine/storage/paths.py`) so no test touches the real `~/.content_machine` state.
-- Live checks are opt-in and excluded by naming: `tests/live_council_smoke.py` does not match the `test_*.py` collection pattern, and `tests/test_connectors.py` documents a `CONTENT_MACHINE_LIVE=1` gate for live smoke runs. Neither path executes in CI.
-
-There is no pytest configuration file in the repository (no `pytest.ini`, `pyproject.toml`, `setup.cfg`, or root `conftest.py`); collection uses pytest defaults.
+- Outbound HTTP goes through a few seams: `requests` in the connectors, `httpx` in the free-provider adapters, and the model router for every LLM call. Tests patch those seams at their import location (for example `patch("content_machine.connectors.rss.requests.get")`, or an `httpx.MockTransport` for the OpenAI-compatible adapter).
+- API tests use FastAPI's `TestClient` (in-process ASGI, no socket).
+- `tests/conftest.py` removes every AI key and routing variable (`GROQ_API_KEY`, `GEMINI_API_KEY`, `CONTENT_MACHINE_AI`, ...) before each test, so a developer's real `.env` can't change routing or leak into a test.
+- Storage tests point `CONTENT_MACHINE_HOME` at a temporary folder, so nothing touches `~/.content_machine`.
+- Live checks are opt-in and excluded by name: `tests/live_*.py` (council, discovery, Postgres) don't match the `test_*.py` pattern, and connector live smoke runs need `CONTENT_MACHINE_LIVE=1`. None of them run in CI.
 
 ## Layers
 
-### Backend unit tests (`tests/`, plain `unittest`, 30 files)
+### Backend (`tests/`, pytest, 111 files, ~1,060 tests)
 
-Coverage is organized around the pipeline subsystems: `test_oracle.py`, `test_oracle_classifier.py`, `test_oracle_dedup.py`, `test_council.py`, `test_council_gate.py`, `test_council_history.py`, `test_comments_removed.py`, `test_humanize.py`, `test_distribution.py`, `test_distribute_history.py`, `test_editorial_rules.py`, `test_editorial_context.py`, `test_lessons.py`, `test_interview.py`, `test_asr.py`, `test_image_prompts.py`, `test_profile.py`, `test_storage.py`, `test_bootstrap.py`, `test_connectors.py`, `test_idea_bank_connector.py`, `test_linkedin_connector.py`, `test_linkedin_automation.py`, `test_rate_limit.py`, `test_router.py`, `test_router_gemini.py`, `test_cli.py`, `test_api.py`, `test_demo_mode.py`, `test_doc_drift.py`.
+Grouped by subsystem: oracle, council, humanize, distribution, editorial rules, lessons, interview, ASR, storage, connectors, router (including each free provider and `test_router_diagnose.py`), CLI and `doctor` (`test_ai_mode.py`), the creator workflow (items, versions, approvals, exports, guests, hosted auth, budgets), Buffer scheduling, the feedback loop, the editorial agent, and the MCP server. Most files use `unittest.TestCase` style and run under pytest; `tests/workflow_action_fixtures.py` holds shared API fixtures.
 
-Notable: `test_cli.py` exercises the argparse command surface of `python -m content_machine` with patched components, and `test_demo_mode.py` pins the behavior of `DEMO_MODE` (model overrides in `content_machine/config.py`, the `/tmp` demo home, seeded-data survival).
+### The live path, minus the network (`tests/test_live_path_smoke.py`)
 
-### API-level tests
+The agent tests in `test_agent.py` inject fake planners and drafters. This file does the opposite: it runs the real agent graph, the real runtime providers, the real free-provider router and the real OpenAI-compatible adapter, and fakes only the HTTP transport. The fake "model" reads the JSON schema each prompt asks for and answers with a minimal valid instance, so prompt, schema and adapter mismatches fail here before they reach a real key. It checks three things:
 
-`test_api.py` (and related files) drive the FastAPI app through `TestClient`, covering `/api/health`, `/api/meta`, and the domain endpoints without binding a socket. This is an in-process integration layer, not a live-server test.
+1. A run with a Groq key reaches `ready_for_approval`, calls both Groq models and saves the draft as a new version.
+2. A rejected key (HTTP 401) fails the run with `ai_key_rejected`, names `GROQ_API_KEY`, never echoes the key, and doesn't retry in a loop.
+3. A rate limit (HTTP 429) parks the run as `waiting_for_quota`.
+
+### Agent eval suite (`python -m content_machine eval`)
+
+Recorded model outputs in `evals/cases/` are replayed through the real graph with deterministic checks (grounding, revision policy, stop conditions). CI runs it on every push as a regression gate and uploads the report. `--live` runs the same cases against real providers on your machine. Details: [agent.md](agent.md#evals).
 
 ### Documentation-consistency tests (`tests/test_doc_drift.py`)
 
-A session audit on 2026-09-09 found five documentation-versus-code conflicts. They were fixed by hand, and this file makes recurrence fail the suite instead of drifting silently. Six pinned checks plus failure-logic proofs:
+Pins documentation claims to code and config, so drift fails the suite instead of going unnoticed:
 
 1. The `AGENTS.md` claim "Hard cap of active rules (default: N)" must equal `content_machine.lessons.store.DEFAULT_CAP` (currently 150).
-2. Each README council-judge line (display name plus backticked model id: Narrative Judge, Punch Judge, Depth Judge, Slop Allergist) must match the corresponding `models.council` key (`perell`, `puri`, `housel`, `slop_allergist`) in `config.json`.
-3. Every `config.json models.council` model id must appear in the AGENTS.md allowed-models section, sliced so that the "Do NOT route to" blacklist cannot satisfy the check.
-4. The word-limit truth "280" must appear in `knowledge/01_style-guide.md`, `02_voice-guide.md`, `03_content-lessons.md`, and none of the scanned files (those three plus `interview/engine.py`, `council/loop.py`, `distribution/engine.py`, `humanize/constants.py`) may contain the stale range spellings `120-250`, `120–250`, or "120 and 250".
-5. `requirements.txt` must not pin `openai==` (the relay is Anthropic-Messages-protocol only).
-6. `content_machine/editorial/rules.py` must define `WORD_COUNT_MIN = 120` and `WORD_COUNT_MAX = 280`. It is read as text (regex), not imported. Note: the module docstring still describes this check as "expected-RED until task-1 lands"; the file exists and the check passes, so that comment is stale.
+2. Each README council-judge line (Narrative Judge, Punch Judge, Depth Judge, Slop Allergist plus a backticked model id) must match the `models.council` entry in `config.json`.
+3. Every `config.json` council model id must appear in the AGENTS.md allowed-models section, sliced so the "Do NOT route to" list can't satisfy the check.
+4. The word limit "280" must appear in the three knowledge files, and none of the scanned files may contain the stale 120–250 range.
+5. `requirements.txt` must not pin `openai==`.
+6. `content_machine/editorial/rules.py` must define `WORD_COUNT_MIN = 120` and `WORD_COUNT_MAX = 280`.
 
-Six additional `test_failure_logic_*` tests mutate inline fixtures to prove each guard fires on drift, on missing claims, and on blacklisted ids — without touching disk.
+`test_failure_logic_*` tests mutate inline fixtures to prove each guard fires.
 
-### UI tests (`ui/`, 25 files, vitest)
+### UI (`ui/`, Vitest, 76 files, ~386 tests)
 
-Vitest 5.0.0 with `jsdom` environment, configured in `ui/vite.config.js` (`test.environment: 'jsdom'`, `setupFiles: './src/setupTests.js'`, globals on, 15 s timeout, max 4 workers). `src/setupTests.js` imports `@testing-library/jest-dom/vitest`; component assertions use `@testing-library/react` and `@testing-library/user-event`. Test files cover the API client, SSE handling, tab wiring, each feature tab component (oracle, council, lessons, distribute, profile, audio), the demo banner, shared hooks, and the `lib/` helpers (`constants`, `topics`).
+Vitest with `jsdom`, configured in `ui/vite.config.js` (globals on, 15 s test timeout, 4 workers). `src/setupTests.js` loads `@testing-library/jest-dom` and raises Testing Library's `findBy`/`waitFor` timeout to 5 s, because the 1 s default made random tests fail under a full parallel run. Tests cover the API clients, SSE handling, the workflow stages, the agent panel, Buffer, feedback, settings, lessons and guest transfer. No test makes a network call; API clients run against stubbed `fetch`.
 
-No network is made from UI tests: the API client is exercised against stubbed `fetch`/transport seams.
+## Commands
 
-## Commands and measured results
-
-Run date: 2026-09-09, Windows 11, local Python 3.11.9, Node with `ui/node_modules` already installed (`npm ci` state).
-
-Backend:
-
-```powershell
+```bash
+# Backend (what CI runs, ~30 s)
 python -m pytest tests -q
-```
+python -m pytest tests/test_live_path_smoke.py -q    # one file
 
-Result: **396 passed**, exit code 0, ~12-66 s (2026-10-12, Windows, Python 3.11). One non-failing `PytestDeprecationWarning` appears locally because `pytest-asyncio` is installed in the local environment; that package is not in `requirements.txt` and the suite does not depend on it (all tests are synchronous `unittest` style).
+# Agent evals (offline replay)
+python -m content_machine eval
 
-UI:
-
-```powershell
+# UI
 cd ui
-npx vitest run
+npm ci            # first time
+npm test          # = vitest run
+npm run build     # production build, as Vercel runs it
 ```
 
-Result: **86 tests passed across 26 test files**, exit code 0, ~47 s. A benign jsdom notice ("Not implemented: Window's scrollTo() method") is printed; it does not affect any assertion.
+Measured on 2026-12-07: backend **1,057 passed, 6 skipped**; UI **386 passed in 76 files**.
 
-If `ui/node_modules` is absent, install first with `npm --prefix ui install` (or `npm ci` inside `ui/`).
+## CI (`.github/workflows/ci.yml`)
 
-## CI behavior (`.github/workflows/ci.yml`)
+Triggers: pushes to `main`, `fix/**` and `feat/**`, every pull request, a weekly run on Mondays (catches breakage from new dependency releases, since requirements use `>=` floors) and manual dispatch. Dependabot opens update PRs weekly for pip and npm and monthly for GitHub Actions (Tailwind major versions are held back).
 
-Triggers: `push` to `main`, `fix/**`, or `feat/**`, and all `pull_request` events. Concurrency group `ci-${{ github.ref }}` with `cancel-in-progress: true`.
+| Job | Runtime | Steps |
+|---|---|---|
+| `backend (3.11)`, `backend (3.13)` | Python matrix | `pip install -r requirements.txt pytest`; `ruff check --select F821,F841` (undefined names, unused variables); `pytest tests -q`; `content_machine eval` with the report uploaded as an artifact |
+| `ui` | Node 22 (>= 20.18 is required by jsdom) | `npm ci`; `npm test`; `npm run build` |
 
-| Job | Runner | Runtime | Install | Test command |
-|---|---|---|---|---|
-| `backend` | ubuntu-latest | Python 3.11 (pip cache) | `pip install -r requirements.txt && pip install pytest` | `python -m pytest tests -q` |
-| `ui` | ubuntu-latest | Node 22 (npm cache, `cache-dependency-path: ui/package-lock.json`) | `npm ci` in `ui/` | `npm test` (= `vitest run`) |
+No job needs credentials.
 
-Both jobs mirror the local commands exactly and run offline-capable suites, so CI needs no credentials. Note two small version discrepancies, stated honestly: `.python-version` declares `3.12` while CI pins `3.11`, and the CI comment records Node 22 as required because jsdom/undici need `markAsUncloneable` from Node >= 20.18.
+## What doesn't exist yet
 
-## What does not exist
-
-Verified absent as of 2026-09-09; do not assume any of these:
-
-- **No coverage reporting**: no `.coveragerc`, no `--cov` flag in CI or local commands, no coverage dependency in `requirements.txt` or `ui/package.json`.
-- **No end-to-end browser tests**: Playwright appears only as an optional production connector dependency (lazy imports in `connectors/linkedin_session.py` / `linkedin_public.py`, deliberately left commented out of `requirements.txt`) and as a setup note in `.env.example`; it is not a UI devDependency, and no e2e spec files or CI job exist.
-- **No contract/schema tests** against external provider APIs (OpenAPI snapshots, recorded cassettes, or live relay checks).
+- **No coverage reporting.**
+- **No end-to-end browser tests.** Playwright is only an optional dependency of the LinkedIn browser-session connector.
+- **No live-provider job in CI.** The first real-key check is `python -m content_machine doctor --check-keys` on your own machine, which makes one tiny call per configured provider.
 - **No load or performance tests.**
-- **No live-network test job in CI**; the `CONTENT_MACHINE_LIVE` gate and `live_council_smoke.py` are local, opt-in only.

@@ -5,17 +5,19 @@ Content Machine ships in two distinct deployment models:
 - **A — Local self-hosted**: the FastAPI backend (which also serves the built UI) on your own machine, backed by durable state in `~/.content_machine` and your own model relay credentials.
 - **B — Vercel public demo**: a sanitized, Gemini-only showcase at `https://content-machine-chi-lac.vercel.app`, with ephemeral state and synthetic seeded data.
 
-Everything below was verified against the repository and against the live demo on 2026-09-09.
+Section A was last updated against the repository on 2026-12-07; section B was verified against the live demo on 2026-09-09.
 
 ## A. Local self-hosted deployment
 
 ### Prerequisites
 
-- **Python.** `.python-version` declares `3.12`; CI pins `3.11` and the suite was verified locally on 3.11.9. Treat 3.11–3.12 as the supported window.
+- **Python.** 3.11 or newer. CI tests 3.11 and 3.13; `.python-version` declares `3.12`.
 - **Node.js.** CI uses Node 22 for the UI; a comment in `.github/workflows/ci.yml` records Node >= 20.18 as a hard floor (jsdom/undici require `markAsUncloneable`). Use 22.
 - Optional, only for the authenticated LinkedIn browser-session connector: `pip install "playwright>=1.40" && playwright install chromium` (deliberately commented out of `requirements.txt`; the production code imports it lazily).
 
 ### Setup
+
+The quickest path is `./scripts/setup.sh` (macOS, Linux, WSL) or `scripts\setup.ps1` (Windows): it creates `.venv`, installs dependencies, copies `.env.example` to `.env`, builds the UI if npm is present and runs `doctor`. The manual steps:
 
 ```powershell
 # from the repository root
@@ -32,8 +34,12 @@ npm --prefix ui run build         # emits ui/dist
 ### Run
 
 ```powershell
+python -m content_machine doctor                # Python, .env, AI provider, Workflow tab, UI build
+python -m content_machine doctor --check-keys   # one tiny call per configured free provider
 python -m content_machine serve --port 8080
 ```
+
+For a local run `serve` fills in the Workflow defaults you would otherwise set by hand: `CONTENT_MACHINE_WORKFLOW_MODE=trusted_local` (loopback requests only; refused on hosted deployments), `CONTENT_MACHINE_LOCAL_OWNER_ID=local-owner`, and `CONTENT_MACHINE_WORKFLOW_AI=1` when an AI provider is configured. Values already in `.env` win.
 
 Notes verified in source:
 
@@ -59,9 +65,13 @@ npm --prefix ui run dev
 
 | Name | Purpose |
 |---|---|
-| `ANTHROPIC_BASE_URL` | Anthropic-Messages-protocol relay/gateway base URL |
-| `ANTHROPIC_AUTH_TOKEN` | Bearer token for that relay |
-| `GEMINI_API_KEY` | Native Gemini provider key (optional locally, required for the demo) |
+| `GROQ_API_KEY`, `GEMINI_API_KEY`, `OPENROUTER_API_KEY`, `CLOUDFLARE_ACCOUNT_ID` + `CLOUDFLARE_API_TOKEN` | Free-tier providers; any one is enough, more give fallback. Gemini is required for the demo |
+| `<PROVIDER>_MODEL_STRONG`, `<PROVIDER>_MODEL_FAST` | Override a provider's default models (Groq, Gemini, OpenRouter) |
+| `CONTENT_MACHINE_AI` | `auto` (default: free providers first, relay last), `free`, or `relay` |
+| `CONTENT_MACHINE_AI_PROVIDERS` | Free-provider order, for example `groq,gemini` |
+| `ANTHROPIC_BASE_URL`, `ANTHROPIC_AUTH_TOKEN` | Optional Anthropic-Messages-protocol relay, used as the last fallback |
+| `CONTENT_MACHINE_WORKFLOW_MODE`, `CONTENT_MACHINE_LOCAL_OWNER_ID`, `CONTENT_MACHINE_WORKFLOW_AI` | Workflow tab access and AI; `serve` sets local defaults (see Run) |
+| `BUFFER_API_KEY` | Optional Buffer personal API key for scheduling approved posts (local only) |
 | `DEMO_MODE` | Demo-behavior switch (see section B); leave unset locally |
 | `CONTENT_MACHINE_HOME` | Storage root override; default `~/.content_machine` |
 | `GITHUB_PAT` | GitHub connector token (optional) |

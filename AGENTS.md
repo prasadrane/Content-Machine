@@ -25,9 +25,18 @@ Content-Machine/
 ├── config.json                   # Router routes, model mappings, thresholds, RSS feeds
 ├── requirements.txt              # Backend dependencies
 ├── content_machine/              # Core Python package
-│   ├── __main__.py               # CLI entrypoint (oracle, council, transcribe, lessons, distribute, serve)
+│   ├── __main__.py               # CLI entrypoint (serve, doctor, eval, mcp, oracle, council, transcribe, lessons, distribute, ...)
+│   ├── bootstrap.py              # Shared wiring: config, router, connectors for CLI and API
+│   ├── diagnostics.py            # `doctor` checks and `doctor --check-keys` live key probe
+│   ├── mcp_server.py             # MCP stdio server (create items, run the agent, answer pauses; no approve/publish)
 │   ├── config.py                 # Configuration loader (Pydantic-based)
 │   ├── schemas.py                # Pydantic schemas (scores, council, rules, items)
+│   ├── agent/                    # Editorial agent: LangGraph graph of plain-function steps
+│   │   ├── graph.py              # Plan -> brief gate -> parallel researchers -> author gate -> draft -> review + grounding -> route
+│   │   ├── runner.py             # Step-at-a-time advance, leases, quota parking, user-safe errors
+│   │   ├── brief.py · research.py · material.py · grounding.py · policy.py
+│   │   ├── evals.py · calibration.py   # Replayed-output eval suite (CI gate) and judge calibration
+│   │   └── routes.py · storage.py      # /api/workflow/agent endpoints and run/event tables
 │   ├── api/
 │   │   └── app.py                # FastAPI app (REST API + static file SPA fallback)
 │   ├── asr/                      # Subsystem 2: Audio Speech Recognition
@@ -43,6 +52,7 @@ Content-Machine/
 │   │   ├── loop.py               # Council iteration loop, quorum, revision, break-with-best
 │   │   ├── obfuscate.py          # Authorship & model-fingerprint stripping
 │   │   └── normalize.py          # Per-judge historical z-score normalization
+│   ├── feedback/                 # Ratings, metrics, analytics screenshots (vision), Buffer results
 │   ├── distribution/             # Subsystem 6: Derivative Channel Formats
 │   │   └── engine.py             # X threads, short-form video scripts, newsletters
 │   ├── lessons/                  # Subsystem 5: Governed Lessons Store
@@ -51,19 +61,26 @@ Content-Machine/
 │   ├── oracle/                   # Subsystem 1: Idea Scoring & Ranking
 │   │   ├── scorer.py             # N-sample aggregated idea scoring
 │   │   └── oracle.py             # Oracle orchestrator (connectors -> dedup -> score)
+│   ├── publishing/
+│   │   └── buffer.py             # Optional Buffer scheduling (BUFFER_API_KEY, local only)
 │   ├── router/                   # LLM Routing Foundation
 │   │   ├── base.py               # ModelRouter with 2-layer failover (provider + model)
-│   │   └── messages_adapter.py   # Anthropic Messages protocol adapter & retry logic
-│   └── storage/                  # Local State & SQLite
-│       ├── paths.py              # Filesystem paths under CONTENT_MACHINE_HOME
-│       └── db.py                 # SQLite connection, migrations, FK/schema enforcement
+│   │   ├── free_providers.py     # Free-tier REGISTRY: Cloudflare, Gemini, Groq, OpenRouter
+│   │   ├── openai_compatible.py  # Groq / OpenRouter adapter (bounded 429 Retry-After wait)
+│   │   ├── gemini.py · cloudflare_workers_ai.py
+│   │   ├── diagnose.py           # Turns routing failures into ai_key_rejected / ai_rate_limited / ... messages
+│   │   └── messages_adapter.py   # Anthropic Messages protocol relay (optional last fallback)
+│   ├── storage/                  # Local State & SQLite
+│   │   ├── paths.py              # Filesystem paths under CONTENT_MACHINE_HOME
+│   │   └── db.py                 # SQLite connection, migrations, FK/schema enforcement
+│   └── workflow/                 # Creator workflow: durable items, versions, approvals, exports, guests, hosted auth
 ├── council/
 │   └── rubric_v1.md              # Frozen versioned rubric for Writer's Council
 ├── knowledge/                    # Voice & style seeds copied to user storage
 │   ├── 01_style-guide.md
 │   ├── 02_voice-guide.md
 │   └── 03_content-lessons.md
-├── tests/                        # Full test suite (129+ tests, 100% offline-capable)
+├── tests/                        # Backend pytest suite (1,000+ tests, fully offline)
 └── ui/                           # Minimalist React + Vite + Tailwind CSS SPA
     ├── src/
     │   ├── App.jsx               # Declarative root shell (≤70 lines)
@@ -130,25 +147,20 @@ Be aware of the local deployment realities before running code or suggesting mod
 ### Running Tests
 All unit tests run offline without network access or live API calls:
 ```powershell
-# Run entire test suite (fast, <1s)
-python -m unittest discover -s tests
+# Run the backend suite (what CI runs, ~30 s)
+python -m pytest tests -q
 
-# Run a specific subsystem test
-python tests/test_storage.py
-python tests/test_router.py
-python tests/test_council.py
-python tests/test_connectors.py
-python tests/test_oracle.py
-python tests/test_asr.py
-python tests/test_lessons.py
-python tests/test_api.py
-python tests/test_distribution.py
-python tests/test_linkedin_connector.py
-python tests/test_cli.py
+# Run one subsystem
+python -m pytest tests/test_router.py -q
+python -m pytest tests/test_agent.py tests/test_live_path_smoke.py -q
 
-# Run frontend test suite (Vitest, 57+ tests offline)
+# Agent eval suite (replayed model outputs, also a CI gate)
+python -m content_machine eval
+
+# Run frontend test suite (Vitest, 380+ tests offline) and the production build
 cd ui
 npm test          # or npx vitest run
+npm run build     # CI also builds, as Vercel does
 ```
 
 ### UI Architectural Invariants
@@ -259,4 +271,4 @@ Before beginning work:
 2. **Consult History**: Check `ARCHITECTURE.md`, `docs/`, and `spikes/RESULTS.md` for design context and verified findings (a local, git-ignored `NOTES.md` may also exist).
 3. **Strict TDD**: Write or update tests in `tests/` before modifying implementation code.
 4. **Preserve Documentation**: Keep comments, docstrings, and plan alignments intact.
-5. **Regression Verification**: Run `python -m unittest discover -s tests` and verify 0 failures before reporting task completion.
+5. **Regression Verification**: Run `python -m pytest tests -q` (and `npm test` in `ui/` for UI changes) and verify 0 failures before reporting task completion.

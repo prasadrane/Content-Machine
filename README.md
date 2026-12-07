@@ -220,7 +220,7 @@ Open **http://127.0.0.1:8080**.
 4. If a claim has no support in your notes, it asks you. Answer, or press **Drop these claims**.
 5. When the run says it is ready, the draft is saved as a new version. Review it, then approve, export or schedule it.
 
-The timeline under the button shows each step as it finishes. Closing the tab is safe; the run picks up where it stopped.
+The timeline under the button shows each step as it finishes. Leaving is safe: open the item again and its latest run is back where it stopped.
 
 ### If something goes wrong
 
@@ -230,7 +230,7 @@ Run errors name the fix. The common ones:
 | --- | --- | --- |
 | `ai_not_configured` | No AI provider is set up | Add a free key to `.env` and restart `serve` |
 | `ai_key_rejected` | A provider refused the key (HTTP 401/403); the message names the variable | Copy the key again, then `doctor --check-keys` |
-| `ai_rate_limited` | Every provider hit its free quota | Nothing; the run waits (`waiting_for_quota`) and retries. Add a second provider's key for fallback |
+| `ai_rate_limited` | Every provider hit its free quota | Nothing; the run parks as `waiting_for_quota` and retries on its own while the page is open. A second provider's key gives fallback |
 | `ai_unreachable` | No provider answered (network, proxy or timeout) | Check your connection, then **Retry from where it stopped** |
 | `ai_all_failed` | Providers answered but none gave usable output | Retry; if it repeats, set `<PROVIDER>_MODEL_STRONG` to another model |
 | `agent_unavailable_hosted` | Agent runs are local-only for now | Run `serve` on your own machine |
@@ -326,7 +326,7 @@ python -m content_machine imageprompts "path/to/Prasad Windmill Idea Bank.xlsx" 
   python -m pytest tests -q   # backend
   cd ui && npx vitest run     # frontend
   ```
-- **CI**: GitHub Actions on `ubuntu-latest` — backend pytest on Python 3.11 and 3.13, a lint step, the agent eval suite (`python -m content_machine eval`, report uploaded as an artifact), UI vitest and the production UI build (`npm run build`, what Vercel runs) on every push/PR and weekly (`.github/workflows/ci.yml`). Dependabot opens weekly update PRs.
+- **CI**: GitHub Actions on `ubuntu-latest` — backend pytest on Python 3.11 and 3.13, a lint step, the agent eval suite (`python -m content_machine eval`, report uploaded as an artifact), UI vitest and the production UI build (`npm run build`, what Vercel runs) on every push/PR and weekly (`.github/workflows/ci.yml`). Dependabot opens dependency update PRs.
 - **Doc-drift guard**: `tests/test_doc_drift.py` pins documentation claims to code and config truth (README judge-model lines vs `config.json`, active-rule cap vs `lessons/store.py`, the 120–280 word-count rule vs `editorial/rules.py`, routable models vs the AGENTS allowlist). Any doc/code divergence fails CI.
 - **Frozen rubric**: `council/rubric_v1.md` is versioned and immutable at runtime; publish gate is raw consensus ≥ 9.0 (margin ±0.3) over at most 3 iterations.
 - **Score normalization**: per-judge raw scores are z-normalized against historical distributions, gated at `n ≥ 30` samples (`normalization_min_samples`), so sparse history never distorts the gate.
