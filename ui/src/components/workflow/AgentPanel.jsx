@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Bot } from 'lucide-react'
-import { advanceAgentRun, cancelAgentRun, resumeAgentRun, startAgentRun } from '../../api/agent'
+import { advanceAgentRun, cancelAgentRun, getAgentRun, listAgentRuns, resumeAgentRun, startAgentRun } from '../../api/agent'
 
 // Runs the editorial agent on this item: it plans a brief, waits for you to
 // approve it, drafts, gets a Council review and revises under a code-owned
@@ -8,11 +8,13 @@ import { advanceAgentRun, cancelAgentRun, resumeAgentRun, startAgentRun } from '
 const STATUS_TEXT = {
   running: 'Working...',
   waiting_for_input: 'Waiting for your input.',
-  waiting_for_quota: 'Free AI quota is used up for now. Try again later; the run resumes where it stopped.',
+  waiting_for_quota: 'Free AI quota is used up for now. Retrying on its own while this page is open; the run resumes where it stopped.',
   failed: 'The run stopped on an error. Your saved draft is unchanged.',
   ready_for_approval: 'Ready for your approval in the Approve stage.',
   cancelled: 'Run cancelled.',
 }
+const QUOTA_RETRY_MS = 30_000
+const QUOTA_RETRY_MAX_MS = 5 * 60_000
 const SUPPORT_TEXT = { source: 'source', notes: 'your notes', experience: 'your experience', missing: 'no support yet' }
 
 function BriefView({ brief }) {
@@ -100,8 +102,28 @@ export default function AgentPanel({ flow }) {
   const itemId = flow.item?.item_id
   const status = view?.run?.status
   const draftsSeen = useRef(0)
+  const acted = useRef(false)
 
   useEffect(() => () => { mounted.current = false }, [])
+
+  // Show the item's latest run, so leaving and coming back doesn't lose it.
+  useEffect(() => {
+    if (!itemId) return
+    let cancelled = false
+    ;(async () => {
+      try {
+        const { runs } = await listAgentRuns(itemId)
+        if (cancelled || !runs?.length) return
+        const latest = await getAgentRun(runs[0].run_id)
+        if (cancelled || !mounted.current || acted.current) return
+        draftsSeen.current = latest.events.filter(event => event.node === 'draft' && event.kind === 'step').length
+        setView(latest)
+      } catch {
+        // No earlier run to show; starting a new one still works.
+      }
+    })()
+    return () => { cancelled = true }
+  }, [itemId])
 
   // Reload the editor whenever the agent saves a new draft version.
   useEffect(() => {
@@ -128,7 +150,23 @@ export default function AgentPanel({ flow }) {
     return () => { cancelled = true }
   }, [status, busy, view])
 
+  // A free-tier quota usually resets within minutes: retry with backoff.
+  useEffect(() => {
+    if (status !== 'waiting_for_quota' || busy) return
+    const delay = Math.min(QUOTA_RETRY_MS * 2 ** Math.max((view.run.attempt || 1) - 1, 0), QUOTA_RETRY_MAX_MS)
+    const timer = setTimeout(async () => {
+      try {
+        const next = await advanceAgentRun(view.run.run_id, { max_steps: 1 })
+        if (mounted.current) setView(next)
+      } catch (failure) {
+        if (mounted.current && failure.status !== 409) setError(failure.message)
+      }
+    }, delay)
+    return () => clearTimeout(timer)
+  }, [status, busy, view])
+
   async function act(request) {
+    acted.current = true
     setBusy(true)
     setError('')
     try {
