@@ -4,7 +4,7 @@ anthropic==1.4.0
 # >= pins (not ==): serverless runtimes may resolve newer pythons where
 # exact pins lack prebuilt wheels (pydantic-core maturin source builds).
 pydantic>=2.14.4
-pydantic-settings>=2.14.1
+pydantic-settings>=2.16.4
 requests>=2.34.2
 fastapi>=0.115.0
 uvicorn[standard]>=0.55.0
