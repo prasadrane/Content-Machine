@@ -70,10 +70,29 @@ Code: `content_machine/agent/` (`graph.py`, `policy.py`, `brief.py`, `material.p
 | --- | --- | --- |
 | `running` | More steps to go | `advance` |
 | `waiting_for_input` | Paused at the brief or at questions for you | `resume` with approve, edit or cancel (brief), or answer or skip (questions) |
-| `waiting_for_quota` | A free-tier quota error; the step will be retried with fresh request ids | `advance` later |
+| `waiting_for_quota` | Every free provider is rate-limited (`ai_rate_limited`) or a guest budget is used up; the step will be retried with fresh request ids | `advance` later; the UI retries on its own with backoff (30 s doubling, capped at 5 min) while the item is open |
 | `failed` | A step failed; the message is user-safe, your saved draft is untouched | `advance` with `retry: true`, or start a new run |
 | `ready_for_approval` | Done; approve the draft in the Approve stage | none |
 | `cancelled` | Stopped by you | none |
+
+## When a run fails
+
+A failed or parked run carries `error.code` and a plain-language `error.detail`
+that names the fix and never includes a key. `router/diagnose.py` builds them
+from the router's per-route failures, reading only route names and HTTP status
+codes:
+
+| Code | Cause | Status |
+| --- | --- | --- |
+| `ai_not_configured` | No provider is configured | `failed` |
+| `ai_key_rejected` | A provider answered 401 or 403; the detail names its env vars (for example `GROQ_API_KEY`) | `failed` |
+| `ai_rate_limited` | Every route answered 429 | `waiting_for_quota` |
+| `ai_unreachable` | Network errors or timeouts on every route | `failed` |
+| `ai_all_failed` | Providers answered, but nothing usable came back | `failed` |
+
+`python -m content_machine doctor --check-keys` makes one tiny call per
+configured free provider and reports each as works, rejected, rate-limited,
+model not found or unreachable, so a bad key shows up before the first run.
 
 ## API
 

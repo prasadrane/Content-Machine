@@ -168,9 +168,9 @@ Content-Machine/
 | `httpx` · `anthropic` SDK · `requests` | Free providers (Groq, OpenRouter, Gemini, Cloudflare), optional relay, feed fetches |
 | SQLite (stdlib `sqlite3`) | All persistent state — no external database service |
 | faster-whisper (optional install) | CPU int8 transcription, run as a CLI subprocess |
-| React 18 · Vite 6 · Tailwind CSS 3 | Editorial cockpit UI |
+| React 19 · Vite 8 · Tailwind CSS 3 | Editorial cockpit UI |
 | Vitest · Testing Library · jsdom | UI test stack |
-| GitHub Actions | CI: backend pytest (3.11, 3.13) + agent eval suite + UI vitest |
+| GitHub Actions | CI: backend pytest (3.11, 3.13) + agent eval suite + UI vitest and production build |
 | Vercel | Public demo hosting (SPA build + Python API function) |
 
 ## Quickstart
@@ -205,11 +205,37 @@ The script creates `.venv`, installs dependencies, copies `.env.example` to `.en
 Put your key in `.env` (for example `GROQ_API_KEY=gsk_...`), then:
 
 ```bash
-.venv/bin/python -m content_machine doctor   # every line should say [ok]
-.venv/bin/python -m content_machine serve    # Windows: .venv\Scripts\python -m content_machine serve
+.venv/bin/python -m content_machine doctor               # every line should say [ok]
+.venv/bin/python -m content_machine doctor --check-keys  # one tiny call per provider: is each key accepted?
+.venv/bin/python -m content_machine serve                # Windows: .venv\Scripts\python -m content_machine serve
 ```
 
 Open **http://127.0.0.1:8080**.
+
+### 4. Run the agent on your first post
+
+1. Open the **Workflow** tab and create a new item (a title and where it will be posted).
+2. In the idea stage, paste your notes: what you saw, built or measured. The agent only claims what this material supports.
+3. In the draft stage, press **Run the agent**. It plans a brief and pauses: **Approve brief**, or **Edit brief** first.
+4. If a claim has no support in your notes, it asks you. Answer, or press **Drop these claims**.
+5. When the run says it is ready, the draft is saved as a new version. Review it, then approve, export or schedule it.
+
+The timeline under the button shows each step as it finishes. Leaving is safe: open the item again and its latest run is back where it stopped.
+
+### If something goes wrong
+
+Run errors name the fix. The common ones:
+
+| Code | What it means | Fix |
+| --- | --- | --- |
+| `ai_not_configured` | No AI provider is set up | Add a free key to `.env` and restart `serve` |
+| `ai_key_rejected` | A provider refused the key (HTTP 401/403); the message names the variable | Copy the key again, then `doctor --check-keys` |
+| `ai_rate_limited` | Every provider hit its free quota | Nothing; the run parks as `waiting_for_quota` and retries on its own while the page is open. A second provider's key gives fallback |
+| `ai_unreachable` | No provider answered (network, proxy or timeout) | Check your connection, then **Retry from where it stopped** |
+| `ai_all_failed` | Providers answered but none gave usable output | Retry; if it repeats, set `<PROVIDER>_MODEL_STRONG` to another model |
+| `agent_unavailable_hosted` | Agent runs are local-only for now | Run `serve` on your own machine |
+
+Your saved draft is never touched by a failed run.
 
 ### How model routing works
 
@@ -297,10 +323,10 @@ python -m content_machine imageprompts "path/to/Prasad Windmill Idea Bank.xlsx" 
 
 - **Offline test suite**: no live network access or API calls; run counts are in CI. Scope and run details: [docs/testing.md](docs/testing.md).
   ```bash
-  python -m pytest tests -q   # backend (also: python -m unittest discover -s tests)
+  python -m pytest tests -q   # backend
   cd ui && npx vitest run     # frontend
   ```
-- **CI**: GitHub Actions on `ubuntu-latest` — backend pytest, the agent eval suite (`python -m content_machine eval`, report uploaded as an artifact) and UI vitest on every push/PR (`.github/workflows/ci.yml`).
+- **CI**: GitHub Actions on `ubuntu-latest` — backend pytest on Python 3.11 and 3.13, a lint step, the agent eval suite (`python -m content_machine eval`, report uploaded as an artifact), UI vitest and the production UI build (`npm run build`, what Vercel runs) on every push/PR and weekly (`.github/workflows/ci.yml`). Dependabot opens dependency update PRs.
 - **Doc-drift guard**: `tests/test_doc_drift.py` pins documentation claims to code and config truth (README judge-model lines vs `config.json`, active-rule cap vs `lessons/store.py`, the 120–280 word-count rule vs `editorial/rules.py`, routable models vs the AGENTS allowlist). Any doc/code divergence fails CI.
 - **Frozen rubric**: `council/rubric_v1.md` is versioned and immutable at runtime; publish gate is raw consensus ≥ 9.0 (margin ±0.3) over at most 3 iterations.
 - **Score normalization**: per-judge raw scores are z-normalized against historical distributions, gated at `n ≥ 30` samples (`normalization_min_samples`), so sparse history never distorts the gate.

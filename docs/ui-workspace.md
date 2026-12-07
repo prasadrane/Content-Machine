@@ -71,7 +71,7 @@ npm test -- --maxWorkers=2
 npm run build
 ```
 
-Run `python -m unittest discover -s tests` from the repository root using the
+Run `python -m pytest tests -q` from the repository root using the
 configured Python environment and isolated test storage. No live model calls are
 needed for these checks.
 
