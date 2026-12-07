@@ -629,7 +629,8 @@ def council_run(req: CouncilRunRequest):
         raise
     except Exception as e:
         if isinstance(e, AllRoutesFailed):
-            raise HTTPException(status_code=503, detail='Model routing failed. Please try again.') from e
+            from content_machine.router.diagnose import explain
+            raise HTTPException(status_code=503, detail=explain(e)[1]) from e
         if isinstance(e, (anthropic.APITimeoutError, anthropic.APIConnectionError)):
             raise HTTPException(status_code=504, detail="Upstream model relay timed out. Please try again.") from e
         logger.error('Council run failed (%s)', type(e).__name__)

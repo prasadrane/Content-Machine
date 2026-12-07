@@ -142,3 +142,24 @@ def test_workflow_api_answers_locally_after_defaults(monkeypatch, tmp_path):
         monkeypatch.setenv(key, value)
     client = TestClient(app, client=("127.0.0.1", 5000))
     assert client.get("/api/workflow/items").status_code == 200
+
+
+def test_check_keys_reports_each_provider_without_secrets(monkeypatch):
+    import httpx
+    from content_machine import diagnostics
+
+    monkeypatch.setenv("GROQ_API_KEY", "gsk-secret-value")
+    monkeypatch.setenv("OPENROUTER_API_KEY", "or-secret-value")
+    real = httpx.Client
+
+    def handler(request):
+        if "groq" in str(request.url):
+            return httpx.Response(200, json={"choices": [{"message": {"content": "OK"}}]})
+        return httpx.Response(401, json={"error": {"message": "bad key"}})
+
+    monkeypatch.setattr("content_machine.router.openai_compatible.httpx.Client",
+                        lambda *a, **k: real(*a, **{**k, "transport": httpx.MockTransport(handler)}))
+    rows = {name: (ok, detail) for name, ok, detail in diagnostics.check_keys()}
+    assert rows["groq"][0] is True and "key works" in rows["groq"][1]
+    assert rows["openrouter"][0] is False and "OPENROUTER_API_KEY" in rows["openrouter"][1]
+    assert "secret-value" not in repr(rows)
