@@ -65,3 +65,6 @@ jobs:
       - name: Run tests
         working-directory: ui
         run: npm test
+      - name: Build (what Vercel runs; catches bundler/CSS breakage tests miss)
+        working-directory: ui
+        run: npm run build

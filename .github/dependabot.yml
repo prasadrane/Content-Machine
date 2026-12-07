@@ -17,6 +17,11 @@ updates:
     groups:
       ui-dev-dependencies:
         dependency-type: development
+    ignore:
+      # Tailwind 4 drops the PostCSS plugin and the JS config; it needs a
+      # deliberate migration (npx @tailwindcss/upgrade + visual check).
+      - dependency-name: tailwindcss
+        update-types: ["version-update:semver-major"]
   - package-ecosystem: github-actions
     directory: "/"
     schedule:
