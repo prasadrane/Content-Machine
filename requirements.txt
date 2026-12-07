@@ -3,16 +3,16 @@ anthropic==1.4.0
 # only consumer was spikes/spike_structured_outputs.py qwen_client() (function-local import, spike completed).
 # >= pins (not ==): serverless runtimes may resolve newer pythons where
 # exact pins lack prebuilt wheels (pydantic-core maturin source builds).
-pydantic>=2.11.7
+pydantic>=2.14.4
 pydantic-settings>=2.14.1
-requests>=2.32.0
+requests>=2.34.2
 fastapi>=0.115.0
-uvicorn[standard]>=0.30.0
+uvicorn[standard]>=0.55.0
 httpx>=0.27.0
 python-multipart>=0.0.9
 python-dotenv>=1.0.0
-PyJWT[crypto]>=2.10,<3
-psycopg[binary]>=3.3.8,<4
+PyJWT[crypto]>=2.15.1,<3
+psycopg[binary]>=3.3.9,<4
 numpy>=1.26
 openpyxl>=3.1
 # Agent orchestration (content_machine/agent): capped below the next major so a
