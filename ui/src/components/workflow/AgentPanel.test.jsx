@@ -2,10 +2,11 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import AgentPanel from './AgentPanel'
-import { advanceAgentRun, cancelAgentRun, resumeAgentRun, startAgentRun } from '../../api/agent'
+import { advanceAgentRun, cancelAgentRun, getAgentRun, listAgentRuns, resumeAgentRun, startAgentRun } from '../../api/agent'
 
 vi.mock('../../api/agent', () => ({
   startAgentRun: vi.fn(), advanceAgentRun: vi.fn(), resumeAgentRun: vi.fn(), cancelAgentRun: vi.fn(),
+  listAgentRuns: vi.fn(), getAgentRun: vi.fn(),
 }))
 
 const brief = {
@@ -21,7 +22,10 @@ const flowWith = (overrides = {}) => ({
 })
 const openPanel = () => userEvent.click(screen.getByText(/let the agent draft it/i))
 
-beforeEach(() => vi.resetAllMocks())
+beforeEach(() => {
+  vi.resetAllMocks()
+  listAgentRuns.mockResolvedValue({ runs: [] })
+})
 
 describe('AgentPanel', () => {
   it('needs saved material before it can start', async () => {
@@ -100,5 +104,36 @@ describe('AgentPanel', () => {
     await userEvent.type(screen.getByLabelText('We cut p99 by 40%'), 'Load test: 500ms to 300ms')
     await userEvent.click(submit)
     expect(resumeAgentRun).toHaveBeenCalledWith('run_1', { max_steps: 1, action: 'answer', answers: { 0: 'Load test: 500ms to 300ms' } })
+  })
+
+  it('shows the latest run again after you come back to the item', async () => {
+    listAgentRuns.mockResolvedValue({ runs: [{ run_id: 'run_1', status: 'waiting_for_input' }] })
+    getAgentRun.mockResolvedValue(run('waiting_for_input', { pending_input: { kind: 'approve_brief', brief },
+      events: [{ seq: 1, node: 'draft', kind: 'step', data: { summary: 'Wrote draft 1' } }] }))
+    const flow = flowWith()
+    render(<AgentPanel flow={flow} />)
+    expect(await screen.findByRole('button', { name: 'Approve brief' })).toBeInTheDocument()
+    expect(listAgentRuns).toHaveBeenCalledWith('item_1')
+    expect(getAgentRun).toHaveBeenCalledWith('run_1')
+    expect(flow.open).not.toHaveBeenCalled()  // an old draft is not news
+  })
+
+  it('retries on its own after a free-tier quota pause', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    try {
+      startAgentRun.mockResolvedValue(run('waiting_for_quota', { run: { run_id: 'run_1', status: 'waiting_for_quota',
+        attempt: 1, error: { code: 'ai_rate_limited', detail: 'Every provider is rate-limited.' } } }))
+      advanceAgentRun.mockResolvedValue(run('ready_for_approval'))
+      render(<AgentPanel flow={flowWith()} />)
+      await openPanel()
+      await userEvent.click(screen.getByRole('button', { name: 'Run the agent' }))
+      expect(await screen.findByText(/retrying on its own/i)).toBeInTheDocument()
+      expect(advanceAgentRun).not.toHaveBeenCalled()
+      await vi.advanceTimersByTimeAsync(30_000)
+      expect(advanceAgentRun).toHaveBeenCalledWith('run_1', { max_steps: 1 })
+      expect(await screen.findByText(/ready for your approval/i)).toBeInTheDocument()
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })
