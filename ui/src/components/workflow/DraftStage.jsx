@@ -15,7 +15,7 @@ export default function DraftStage({ flow, isActive }) {
     </details>
     <ReviewStatus flow={flow} />
     <AIWorkflowPanel flow={flow} />
-    <AgentPanel flow={flow} />
+    <AgentPanel key={flow.item?.item_id} flow={flow} />
     <div className="cm-page-actions">
       <button className="cm-button cm-button-secondary" disabled={flow.busy || !flow.dirty} onClick={flow.save}>Save draft</button>
       <button className="cm-button cm-button-primary" disabled={flow.busy || !flow.draft.artifact.segments.some(text => text.trim())}
