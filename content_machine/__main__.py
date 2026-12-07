@@ -387,6 +387,19 @@ def _cmd_doctor(args: argparse.Namespace) -> int:
     for label, ok, detail in checks():
         failed |= not ok
         print(f"  [{'ok' if ok else '!!'}] {label}: {detail}")
+    if getattr(args, "check_keys", False):
+        from content_machine.diagnostics import check_keys
+
+        rows = check_keys()
+        print("Live key check (one tiny request per provider):")
+        if not rows:
+            print("  [!!] no free provider key is set")
+            failed = True
+        for name, ok, detail in rows:
+            failed |= not ok
+            print(f"  [{'ok' if ok else '!!'}] {name}: {detail}")
+    elif not failed:
+        print("Tip: `doctor --check-keys` makes one tiny request per provider to confirm the keys work.")
     print("All set. Start with: python -m content_machine serve" if not failed
           else "Fix the [!!] items above, then run this again.")
     return 1 if failed else 0
@@ -736,7 +749,9 @@ def _build_parser() -> argparse.ArgumentParser:
     p_serve.add_argument("--reload", action="store_true", help="Enable auto-reload for dev.")
 
     # doctor
-    sub.add_parser("doctor", help="Check Python, .env, AI provider keys and the UI build.")
+    p_doctor = sub.add_parser("doctor", help="Check Python, .env, AI provider keys and the UI build.")
+    p_doctor.add_argument("--check-keys", action="store_true",
+                          help="Also make one tiny live request per free provider to confirm each key works.")
 
     p_eval = sub.add_parser("eval", help="Run the agent eval suite (offline replay, or --live).")
     p_eval.add_argument("--live", action="store_true", help="Call the configured AI providers instead of replaying cassettes.")

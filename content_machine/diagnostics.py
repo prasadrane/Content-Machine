@@ -114,3 +114,40 @@ def checks(env=None) -> list[tuple[str, bool, str]]:
                  "ui/dist present" if UI_INDEX.exists() else "missing: cd ui && npm install && npm run build"))
     rows.append(("Data folder", True, str(home_root())))
     return rows
+
+
+def check_keys(env=None) -> list[tuple[str, bool, str]]:
+    """One tiny live call per configured free provider (uses a little quota).
+
+    Returns (provider, ok, detail). Never includes key values or model text.
+    """
+    import re
+
+    from content_machine.router.base import ModelError, ProviderError
+    from content_machine.router.free_providers import FAST, free_routes
+
+    env = os.environ if env is None else env
+    rows = []
+    for name, route in free_routes(env).items():
+        try:
+            route.adapter.complete(FAST, "Reply with the single word OK.", max_tokens=5, timeout_s=20)
+            rows.append((name, True, f"key works ({route.adapter.aliases.get(FAST, FAST)})"))
+        except ProviderError as error:
+            match = re.search(r"HTTP (\d{3})", str(error))
+            status = int(match.group(1)) if match else None
+            if status in (401, 403):
+                detail = f"key rejected (HTTP {status}); check {' + '.join(route.adapter.provider.env_vars)}"
+            elif status == 429:
+                detail = "key accepted but rate-limited right now (HTTP 429); try again in a minute"
+            elif status == 404:
+                detail = "model not found (HTTP 404); set a current model with the *_MODEL_FAST override"
+            elif status:
+                detail = f"provider error (HTTP {status}); try again later"
+            else:
+                detail = "could not reach the provider; check your connection"
+            rows.append((name, status == 429, detail))
+        except ModelError:
+            rows.append((name, True, "key works (the test answer was empty, which is fine)"))
+        except Exception as error:  # noqa: BLE001 - report, never crash doctor
+            rows.append((name, False, f"unexpected {type(error).__name__}"))
+    return rows

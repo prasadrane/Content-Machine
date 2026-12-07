@@ -358,7 +358,7 @@ class TestCouncilAPI(unittest.TestCase):
                 "spike_id": "test-spike",
             })
         self.assertEqual(r.status_code, 503)
-        self.assertIn("Model routing failed", r.json()["detail"])
+        self.assertIn("Could not reach r", r.json()["detail"])
 
     def test_council_run_translates_timeout_to_504(self):
         """anthropic.APITimeoutError raises HTTPException(504)."""

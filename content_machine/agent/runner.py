@@ -30,7 +30,7 @@ from content_machine.workflow.errors import WorkflowError
 logger = logging.getLogger(__name__)
 
 QUOTA_CODES = {"guest_budget_exhausted", "guest_budget_subject_exhausted",
-               "guest_budget_busy", "guest_budget_subject_busy"}
+               "guest_budget_busy", "guest_budget_subject_busy", "ai_rate_limited"}
 DEFAULT_DEADLINE_S = 40.0
 MAX_STEPS = 20
 # Free tiers cap concurrent calls (Gemini: 4 in flight), so fan-out is bounded.
@@ -113,6 +113,12 @@ def _error_payload(error: Exception) -> dict:
     if isinstance(error, AgentStepError):
         keep = {k: v for k, v in error.error.items() if k in ("code", "detail", "status")}
         return keep or {"code": "agent_step_failed", "detail": "An agent step failed."}
+    from content_machine.router.diagnose import explain, find_routing_failure
+
+    routing = find_routing_failure(error)
+    if routing is not None:
+        code, detail = explain(routing)
+        return {"code": code, "detail": detail + " Your saved draft is preserved."}
     return {"code": "agent_step_failed", "detail": "An agent step failed. Your saved draft is preserved."}
 
 
