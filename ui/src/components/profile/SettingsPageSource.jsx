@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { createRequestId, updateSource } from '../../api/settings'
 
 const fields = source => ({ name: source.name, url: source.url, enabled: source.enabled })
@@ -11,7 +11,9 @@ export default function SettingsPageSource({ source, onSaved, onDirtyChange, onS
   const keys = useRef(new Map())
   const dirty = JSON.stringify(draft) !== JSON.stringify(fields(source))
 
-  useEffect(() => {
+  // Layout effect, not a passive one: the parent's Refresh button must see the
+  // new dirty state in the same frame, or it is briefly clickable over unsaved edits.
+  useLayoutEffect(() => {
     onDirtyChange(source.source_id, dirty)
   }, [source.source_id, dirty, onDirtyChange])
 
