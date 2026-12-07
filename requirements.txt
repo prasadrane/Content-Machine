@@ -12,7 +12,7 @@ httpx>=0.27.0
 python-multipart>=0.0.9
 python-dotenv>=1.0.0
 PyJWT[crypto]>=2.10,<3
-psycopg[binary]>=3.3.8,<4
+psycopg[binary]>=3.3.9,<4
 numpy>=1.26
 openpyxl>=3.1
 # Agent orchestration (content_machine/agent): capped below the next major so a
