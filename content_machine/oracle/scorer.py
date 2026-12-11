@@ -58,6 +58,18 @@ Respond with ONLY the JSON object.
 from content_machine.oracle.classifier import classify_content_topic, TOPIC_GENERAL
 
 
+def recompute_composite(s: IdeaScore) -> float:
+    """Composite per the prompt formula, clamped to [0, 10] (model arithmetic is not trusted)."""
+    raw = (
+        s.pov * 0.30
+        + s.lived_experience * 0.30
+        + s.specificity * 0.25
+        + s.counter_intuitive * 0.15
+        - (0.50 if s.generic_penalty_applied else 0.0)
+    )
+    return round(max(0.0, min(10.0, raw)), 6)
+
+
 @dataclass
 class ScoredIdea:
     """Result of scoring one ConnectorItem across N samples."""
@@ -149,18 +161,26 @@ class IdeaScorer:
         prompt = self._build_prompt(item)
 
         def get_sample(_):
-            return self.router.complete(
-                [self.scanner_model],
-                prompt=prompt,
-                system=_SCORE_SYSTEM,
-                schema=IdeaScore,
-            )
+            try:
+                s = self.router.complete(
+                    [self.scanner_model],
+                    prompt=prompt,
+                    system=_SCORE_SYSTEM,
+                    schema=IdeaScore,
+                )
+                return s.model_copy(update={"composite": recompute_composite(s)}), None
+            except Exception as e:  # partial failure tolerated below
+                return None, e
 
         if self.n_samples > 1:
             with ThreadPoolExecutor(max_workers=self.n_samples) as pool:
-                samples = list(pool.map(get_sample, range(self.n_samples)))
+                results = list(pool.map(get_sample, range(self.n_samples)))
         else:
-            samples = [get_sample(0)]
+            results = [get_sample(0)]
+
+        samples = [s for s, _ in results if s is not None]
+        if not samples:
+            raise results[0][1]  # all samples failed: surface the first error
 
         composites = [s.composite for s in samples]
         median = statistics.median(composites)

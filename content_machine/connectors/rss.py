@@ -9,12 +9,15 @@ from __future__ import annotations
 
 import email.utils
 import html
+import ipaddress
+import os
 import re
+import socket
 import sqlite3
 import xml.etree.ElementTree as ET
 from datetime import datetime, timezone, timedelta
 from typing import Optional
-from urllib.parse import urlparse
+from urllib.parse import urljoin, urlparse
 
 import requests
 
@@ -31,6 +34,51 @@ _BOILERPLATE_PATTERNS = [
     re.compile(r"The post .*? appeared first on .*?\.?", re.IGNORECASE),
     re.compile(r"This article appeared first on .*?\.?", re.IGNORECASE),
 ]
+
+
+_MAX_REDIRECTS = 5
+_REDIRECT_CODES = (301, 302, 303, 307, 308)
+
+
+def _resolve_host(host: str, port: int) -> list:
+    """DNS lookup for the feed-URL guard. Kept separate so the test suite can
+    fake this one lookup without faking DNS for every other client."""
+    return socket.getaddrinfo(host, port)
+
+
+def validate_feed_url(url: str) -> None:
+    """Raise ValueError unless ``url`` is an http(s) URL to a public host.
+
+    Guards the local server against SSRF: loopback, private, link-local,
+    reserved, multicast and unspecified addresses are refused (after DNS
+    resolution). Set CONTENT_MACHINE_ALLOW_PRIVATE_FEEDS=1 to opt out of the
+    address check (the scheme check always applies). A host that does not
+    resolve is refused too, so a name cannot pass validation unresolved and
+    then resolve to a private address at fetch time. (DNS rebinding between
+    this check and the fetch remains possible; this is a local-tool guard,
+    not a hostile-network sandbox.)
+    """
+    parsed = urlparse((url or "").strip())
+    if parsed.scheme not in ("http", "https") or not parsed.hostname:
+        raise ValueError(f"Feed URL must be http(s) with a host: {url!r}")
+    if os.environ.get("CONTENT_MACHINE_ALLOW_PRIVATE_FEEDS") == "1":
+        return
+    host = parsed.hostname
+    try:
+        infos = _resolve_host(host, parsed.port or (443 if parsed.scheme == "https" else 80))
+    except socket.gaierror:
+        raise ValueError(f"Feed host does not resolve: {host}")
+    for info in infos:
+        addr_text = info[4][0].split("%")[0]
+        try:
+            addr = ipaddress.ip_address(addr_text)
+        except ValueError:
+            raise ValueError(f"Feed host resolves to an invalid address: {host}")
+        if isinstance(addr, ipaddress.IPv6Address) and addr.ipv4_mapped:
+            addr = addr.ipv4_mapped
+        if (addr.is_loopback or addr.is_private or addr.is_link_local or addr.is_reserved
+                or addr.is_multicast or addr.is_unspecified):
+            raise ValueError(f"Feed host is not a public address: {host}")
 
 
 def parse_feed_date(date_str: Optional[str]) -> Optional[datetime]:
@@ -213,7 +261,17 @@ class RSSConnector(BaseConnector):
         if self._last_modified:
             headers["If-Modified-Since"] = self._last_modified
 
-        resp = requests.get(self.url, headers=headers, timeout=30)
+        # Redirects are followed manually so every hop is re-validated (SSRF).
+        current = self.url
+        for _hop in range(_MAX_REDIRECTS + 1):
+            validate_feed_url(current)
+            resp = requests.get(current, headers=headers, timeout=30, allow_redirects=False)
+            if resp.status_code in _REDIRECT_CODES and resp.headers.get("Location"):
+                current = urljoin(current, resp.headers["Location"])
+                continue
+            break
+        else:
+            raise ValueError("Too many redirects fetching feed")
 
         if resp.status_code == 304:
             return ConnectorResult(source=self._source_name, items=[], not_modified=True)

@@ -223,7 +223,20 @@ class OracleOrchestrator:
                             yield cached, True
                     continue
 
-            scored = self.scorer.score_item(item)
+            try:
+                scored = self.scorer.score_item(item)
+            except Exception as e:  # one bad item must not abort the whole scan
+                if self.db_conn is not None:
+                    log_event(
+                        self.db_conn,
+                        "item_score_failed",
+                        f"title={item.title!r} url={item.url!r} err={type(e).__name__}: {str(e)[:200]}",
+                    )
+                self._emit(progress_cb, {
+                    "event": "score_progress", "index": i, "total": total,
+                    "title": item.title[:80], "status": "error", "error": str(e)[:200],
+                })
+                continue
             self._persist(scored)
             self._emit(progress_cb, {
                 "event": "score_progress", "index": i, "total": total,

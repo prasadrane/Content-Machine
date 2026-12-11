@@ -20,6 +20,11 @@ from .base import ModelError, ProviderError
 CONTEXT_MARKERS = ("context length", "too long", "maximum context", "token limit", "context_length")
 REFUSAL_MARKERS = ("refusal", "moderation", "content policy", "safety")
 
+# The SDK default is ~600 s with 2 retries, which pins a council judge thread
+# for minutes on a hung relay. Explicit, bounded values instead.
+DEFAULT_TIMEOUT_S = 120.0
+DEFAULT_SDK_MAX_RETRIES = 1
+
 
 def classify_status(status: int | None, message: str) -> type[Exception]:
     """Map an API status error to ProviderError (try other routes) or
@@ -51,6 +56,8 @@ class MessagesAdapter:
         auth_token_env: str | None = None,
         max_tokens: int = 2000,
         parse_retries: int = 1,
+        timeout_s: float = DEFAULT_TIMEOUT_S,
+        max_retries: int = DEFAULT_SDK_MAX_RETRIES,
     ):
         kwargs: dict = {}
         url = base_url or (os.environ.get(base_url_env) if base_url_env else None)
@@ -65,7 +72,7 @@ class MessagesAdapter:
         elif key:
             kwargs["api_key"] = key
         # bare Anthropic() resolves env on its own when nothing is passed
-        self._client = anthropic.Anthropic(**kwargs)
+        self._client = anthropic.Anthropic(timeout=timeout_s, max_retries=max_retries, **kwargs)
         self.max_tokens = max_tokens
         self.parse_retries = parse_retries
 
@@ -124,7 +131,9 @@ class MessagesAdapter:
                 resp = self._client.messages.create(
                     model=model, max_tokens=max_tokens, messages=messages, **create_extra
                 )
-            except Exception:
+            except anthropic.BadRequestError:
+                # Only an HTTP 400 (e.g. relay rejects `thinking`) is worth a
+                # re-send without it; timeouts, 401 and 429 propagate.
                 resp = self._client.messages.create(
                     model=model, max_tokens=max_tokens, messages=messages, **extra
                 )
@@ -134,7 +143,11 @@ class MessagesAdapter:
         try:
             return self._parse_mode(model, messages, extra, schema, max_tokens)
         except anthropic.APIStatusError as e:
-            if getattr(e, "status_code", None) == 400:
+            msg = str(e).lower()
+            if (
+                getattr(e, "status_code", None) == 400
+                and not any(m in msg for m in CONTEXT_MARKERS + REFUSAL_MARKERS)
+            ):
                 # Relay quirk: older model generations get translated to
                 # response_format=json_object, which 400s without the word
                 # "json" in messages. Degrade to explicit JSON prompting.

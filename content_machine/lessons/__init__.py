@@ -8,6 +8,15 @@ Governance-enforced learning from editorial diffs:
 """
 
 from content_machine.lessons.differ import LessonsDiffer
-from content_machine.lessons.store import LessonsStore, ProposeResult
+from content_machine.lessons.store import (
+    InvalidRuleTransition,
+    LessonsStore,
+    ProposeResult,
+    RuleCapExceeded,
+    RuleNotFound,
+)
 
-__all__ = ["LessonsDiffer", "LessonsStore", "ProposeResult"]
+__all__ = [
+    "InvalidRuleTransition", "LessonsDiffer", "LessonsStore", "ProposeResult",
+    "RuleCapExceeded", "RuleNotFound",
+]

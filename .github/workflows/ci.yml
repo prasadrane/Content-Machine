@@ -31,9 +31,7 @@ jobs:
           python-version: ${{ matrix.python-version }}
           cache: pip
       - name: Install dependencies
-        run: |
-          pip install -r requirements.txt
-          pip install pytest
+        run: pip install -r requirements-dev.txt
       - name: Lint for real bugs (undefined names, unused code)
         run: |
           pip install ruff

@@ -17,7 +17,10 @@ RULE_PATTERN = re.compile(r"^\s*(?:\d+\.|\-|\*)\s*\*\*(Rule\s+\d+[^:*]+)(?::|\*\
 
 
 def _resolve_file(filename: str, home_root: Path | None = None) -> Path:
-    """Resolve knowledge file, refreshing the runtime copy from the seed on content drift."""
+    """Resolve knowledge file, refreshing the runtime copy only when the seed itself changed.
+
+    Runtime edits (profile updates) are preserved while the seed is unchanged.
+    """
     root = home_root or paths.home_root()
     runtime_dir = root / "knowledge"
     runtime_dir.mkdir(parents=True, exist_ok=True)
@@ -33,6 +36,11 @@ def _resolve_file(filename: str, home_root: Path | None = None) -> Path:
     if runtime_file.is_file():
         return runtime_file
     return seed_file
+
+
+def _rule_key(text: str) -> str:
+    """Single normalised dedup key shared by the markdown and DB passes."""
+    return " ".join(text.split()).lower()
 
 
 def get_style_guide(home_root: Path | None = None) -> str:
@@ -66,7 +74,7 @@ def get_governed_rules(
             prefix = match.group(1).strip()
             body = match.group(2).strip()
             rule_str = f"{prefix}: {body}"
-            clean_key = body.lower()
+            clean_key = _rule_key(rule_str)
             if clean_key not in seen:
                 seen.add(clean_key)
                 rules.append(rule_str)
@@ -74,14 +82,15 @@ def get_governed_rules(
     # 2. Sync to and load from SQLite lessons table if connection provided
     if conn is not None:
         try:
-            # Sync rules from markdown to DB if not present
+            # Seed rules from markdown into the DB if absent. Existing rows keep
+            # their status: a human-rejected/pending rule is never re-activated.
             for r in rules:
                 try:
                     conn.execute(
                         """
                         INSERT INTO lessons (rule_text, category, provenance_project, status)
                         VALUES (?, 'negative_constraint', 'seed-knowledge', 'active')
-                        ON CONFLICT(rule_text) DO UPDATE SET status='active'
+                        ON CONFLICT(rule_text) DO NOTHING
                         """,
                         (r,),
                     )
@@ -89,13 +98,23 @@ def get_governed_rules(
                     pass
             conn.commit()
 
+            # The DB is authoritative for status: drop markdown rules a human
+            # rejected or left pending.
+            status = {
+                _rule_key(r[0] if isinstance(r, (tuple, list)) else r["rule_text"]):
+                    (r[1] if isinstance(r, (tuple, list)) else r["status"])
+                for r in conn.execute("SELECT rule_text, status FROM lessons").fetchall()
+            }
+            rules = [r for r in rules if status.get(_rule_key(r), "active") == "active"]
+            seen = {_rule_key(r) for r in rules}
+
             # Load active rules from DB
             db_rows = conn.execute(
                 "SELECT rule_text FROM lessons WHERE status='active' ORDER BY id"
             ).fetchall()
             for row in db_rows:
                 r_text = row[0] if isinstance(row, (tuple, list)) else row["rule_text"]
-                clean_key = r_text.strip().lower()
+                clean_key = _rule_key(r_text)
                 if clean_key not in seen:
                     seen.add(clean_key)
                     rules.append(r_text.strip())

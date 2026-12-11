@@ -451,9 +451,10 @@ Mechanisms that exist in code:
 - **Timeouts**: Gemini adapter `httpx.post(..., timeout=60)` (default `timeout_s=60`);
   anthropic SDK connection/timeout errors are mapped to `ProviderError`
   (messages_adapter.py outer `complete`); the Vite dev proxy uses 600 s timeouts
-  (ui/vite.config.js). No explicit timeout is set on connector `requests` calls
-  (rss/github/linkedin use `requests.get/post` with no `timeout=` argument observed),
-  which is an observed gap.
+  (ui/vite.config.js). Connector `requests` calls do set timeouts: rss 30 s,
+  github 30 s, linkedin 25 s, linkedin_session 10 s. The observed gap is
+  `subprocess.run` in [asr/batch.py](content_machine/asr/batch.py), which has no
+  timeout, so a hung faster-whisper process blocks indefinitely.
 - **Council loop bounds**: iteration cap (config 3; API path 1),
   judge quorum of 3 with failed judges recorded as notes rather than crashing
   (loop.py `_evaluate_once`), margin resample once per iteration, and an exhausted
@@ -542,6 +543,13 @@ runtime code. Router endpoint latency exists only in process memory
 (`EndpointHealth`), not exposed anywhere.
 
 ## 13. Security Architecture
+
+> **Hosted mode note.** The demo/legacy behavior described here predates the hosted
+> workflow app (`content_machine/workflow/`). In hosted/Vercel mode
+> (`VERCEL` set or `CONTENT_MACHINE_DEPLOYMENT_MODE=hosted`), the legacy
+> `/api/*` routes return 410 `legacy_unavailable` (404 for unregistered paths);
+> only `/api/workflow/*` and `GET /api/health`, `/api/meta` remain
+> ([workflow/legacy_boundary.py](content_machine/workflow/legacy_boundary.py)).
 
 Stated precisely, without claims about strength:
 
@@ -713,7 +721,7 @@ comments/docstrings, otherwise it is inference and labeled as such.
 - **No retries/backoff on provider 429s at the source** — a 429 from the only route
   for a model fails that model attempt and advances the layer; with a single relay
   route configured, a rate-limited call surfaces as `AllRoutesFailed` (base.py).
-- **No request timeouts on connector HTTP fetches** (section 10).
+- **No timeout on the faster-whisper subprocess** (`subprocess.run` in `asr/batch.py`); connector HTTP calls do set timeouts (section 10).
 - **Rate limiting is per-instance and in-memory** (section 10).
 - **Judge failure notes do not fail the iteration** as long as 3 of 4 succeed;
   persistent single-judge degradation would silently shift the composite mean

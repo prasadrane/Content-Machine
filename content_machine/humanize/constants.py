@@ -12,6 +12,7 @@ from content_machine.editorial import (
 )
 from content_machine.schemas import HumanizeChannel, HumanizeTone
 
+# harness/realm/beacon are real technical nouns ("test harness", "Kerberos realm"); not banned.
 BANNED_AI_WORDS: set[str] = {
     "delve", "delves", "delving",
     "tapestry", "tapestries",
@@ -20,9 +21,7 @@ BANNED_AI_WORDS: set[str] = {
     "cornerstone",
     "robust",
     "vibrant",
-    "realm", "realms",
     "foster", "fosters", "fostering",
-    "harness", "harnessing",
     "interplay",
     "multifaceted",
     "paramount",
@@ -30,7 +29,6 @@ BANNED_AI_WORDS: set[str] = {
     "revolutionize", "revolutionizing",
     "seamlessly", "seamless",
     "plethora",
-    "beacon",
     "underscores", "underscoring",
     "synergy", "synergies",
     "utilize", "utilizes", "utilizing",
@@ -68,7 +66,12 @@ BANNED_AI_PHRASES: list[str] = [
     "feels fast until",
 ]
 
-EM_DASH_PATTERN = re.compile(r"\s*—\s*|(?<!-)(?:\s+--\s+|(?<=\w)--(?:(?=\w)|\s+))(?!-)")
+# Horizontal whitespace only ([ \t], never \s) so a newline before a dash is
+# preserved; an em dash that starts a line (bullet) has no preceding non-space
+# char and is left alone.
+EM_DASH_PATTERN = re.compile(
+    r"(?<=\S)[ \t]*—[ \t]*|(?<!-)(?:[ \t]+--[ \t]+|(?<=\w)--(?:(?=\w)|[ \t]+))(?!-)"
+)
 
 TONE_SYSTEM_PROMPTS: dict[HumanizeTone, str] = {
     HumanizeTone.PUNCHY_DIRECT: (

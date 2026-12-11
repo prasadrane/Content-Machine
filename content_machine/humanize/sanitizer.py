@@ -25,6 +25,8 @@ PROHIBITED_CORP_PATTERNS: list[str] = [
     r"\bour company today\b",
 ]
 
+# Technical nouns (harness, realm, beacon) are intentionally absent: "test
+# harness" or "Kerberos realm" must not be rewritten.
 WORD_REPLACEMENTS: dict[str, str] = {
     "delve": "dig",
     "delves": "digs",
@@ -36,13 +38,9 @@ WORD_REPLACEMENTS: dict[str, str] = {
     "cornerstone": "foundation",
     "robust": "resilient",
     "vibrant": "active",
-    "realm": "domain",
-    "realms": "domains",
     "foster": "encourage",
     "fosters": "encourages",
     "fostering": "encouraging",
-    "harness": "use",
-    "harnessing": "using",
     "interplay": "dynamics",
     "multifaceted": "complex",
     "paramount": "vital",
@@ -53,7 +51,6 @@ WORD_REPLACEMENTS: dict[str, str] = {
     "seamlessly": "smoothly",
     "seamless": "smooth",
     "plethora": "variety",
-    "beacon": "model",
     "underscores": "highlights",
     "underscoring": "highlighting",
     "synergy": "alignment",
@@ -129,6 +126,7 @@ PROHIBITED_CORP_COMPILED: list[re.Pattern[str]] = [
     re.compile(pat, re.IGNORECASE) for pat in PROHIBITED_CORP_PATTERNS
 ]
 
+CODE_SPAN_PATTERN: re.Pattern[str] = re.compile(r"(```.*?```|`[^`\n]*`)", re.DOTALL)
 SENTENCE_SPLIT_PATTERN: re.Pattern[str] = re.compile(r"(?<=[.!?])\s+|\n+")
 WORD_TOKEN_PATTERN: re.Pattern[str] = re.compile(r"\b\w+\b")
 MULTI_SPACE_PATTERN: re.Pattern[str] = re.compile(r"[ \t]+")
@@ -158,11 +156,14 @@ def sanitize_text(text: str) -> Tuple[str, List[str]]:
     cleaned = text
     purged: list[str] = []
 
-    # 1. Normalize em-dashes to commas with clean spacing
+    # 1. Normalize em-dashes to commas with clean spacing (code spans/fences untouched)
     if EM_DASH_PATTERN.search(cleaned):
-        cleaned = EM_DASH_PATTERN.sub(", ", cleaned)
-        cleaned = DOUBLE_COMMA_PATTERN.sub(",", cleaned)
-        cleaned = COMMA_DOT_PATTERN.sub(".", cleaned)
+        parts = CODE_SPAN_PATTERN.split(cleaned)
+        for idx in range(0, len(parts), 2):  # even parts are prose; odd are code
+            part = EM_DASH_PATTERN.sub(", ", parts[idx])
+            part = DOUBLE_COMMA_PATTERN.sub(",", part)
+            parts[idx] = COMMA_DOT_PATTERN.sub(".", part)
+        cleaned = "".join(parts)
 
     # 2. Check and purge banned multi-word phrases
     for phrase, pattern, replacement in PRECOMPILED_PHRASE_PATTERNS:
