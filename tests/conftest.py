@@ -1,6 +1,10 @@
 """Shared pytest fixtures that keep the suite hermetic and offline.
 
-``_no_ambient_ai_credentials``: a developer's real .env must not change routing.
+``CONTENT_MACHINE_SKIP_DOTENV=1`` (set below, at import): ``content_machine.config``
+does not load the developer's .env (``config.load_local_env``).
+
+``_no_ambient_ai_credentials``: AI keys, routing and relay variables already in
+the shell must not change routing or reach a real provider.
 
 ``_offline_dns``: the RSS SSRF guard (``connectors.rss.validate_feed_url``)
 resolves feed hosts through ``connectors.rss._resolve_host``. Without this
@@ -20,12 +24,17 @@ import socket
 
 import pytest
 
+# Set before any test module imports content_machine.config, whose import loads .env.
+os.environ["CONTENT_MACHINE_SKIP_DOTENV"] = "1"
+
 _AI_ENV = (
     "CONTENT_MACHINE_AI", "CONTENT_MACHINE_AI_PROVIDERS",
     "GEMINI_API_KEY", "GROQ_API_KEY", "OPENROUTER_API_KEY",
     "CLOUDFLARE_ACCOUNT_ID", "CLOUDFLARE_API_TOKEN",
     "GEMINI_MODEL_STRONG", "GEMINI_MODEL_FAST", "GROQ_MODEL_STRONG", "GROQ_MODEL_FAST",
     "OPENROUTER_MODEL_STRONG", "OPENROUTER_MODEL_FAST",
+    # Paid relay: a base URL already in the shell plus a token would make it a live route.
+    "ANTHROPIC_BASE_URL", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_API_KEY",
 )
 
 _PUBLIC_TEST_ADDR = "93.184.216.34"

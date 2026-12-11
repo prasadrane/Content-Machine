@@ -1,4 +1,6 @@
 """CONTENT_MACHINE_AI: free providers first, relay kept as a paid fallback."""
+import os
+
 import pytest
 
 from content_machine import bootstrap
@@ -76,6 +78,45 @@ def test_falls_back_to_relay_with_its_own_model_names(monkeypatch, failure):
     assert router.complete([cfg.models.writer], "hi") == "from-relay"
     assert groq.calls == ["llama-3.3-70b-versatile"]
     assert relay.calls == ["qwen3.8-max"]
+
+
+def _fake_dotenv(monkeypatch, tmp_path):
+    """Point config.load_local_env at a throwaway .env holding a free key and a relay token."""
+    import dotenv
+
+    env_file = tmp_path / ".env"
+    env_file.write_text("GROQ_API_KEY=gsk-from-dotenv\nANTHROPIC_AUTH_TOKEN=relay-from-dotenv\n")
+    real_load = dotenv.load_dotenv
+    monkeypatch.setattr(dotenv, "load_dotenv", lambda *a, **k: real_load(env_file))
+    for name in ("GROQ_API_KEY", "ANTHROPIC_AUTH_TOKEN"):
+        monkeypatch.delenv(name, raising=False)  # teardown removes whatever the load adds
+    # The relay base URL is often already in a developer's shell; with the token it goes live.
+    monkeypatch.setenv("ANTHROPIC_BASE_URL", "https://relay.example.test/apps/anthropic")
+
+
+def test_dotenv_with_ai_keys_does_not_change_routing_in_tests(monkeypatch, tmp_path):
+    from content_machine import config, diagnostics
+
+    _fake_dotenv(monkeypatch, tmp_path)
+    assert config.load_local_env() is False
+    assert "GROQ_API_KEY" not in os.environ and "ANTHROPIC_AUTH_TOKEN" not in os.environ
+    status = diagnostics.ai_status()
+    assert status["active"] == "relay" and status["ready"] is False
+
+
+def test_dotenv_still_loads_outside_the_test_suite(monkeypatch, tmp_path):
+    from content_machine import config, diagnostics
+
+    _fake_dotenv(monkeypatch, tmp_path)
+    monkeypatch.delenv(config.SKIP_DOTENV_ENV)  # raises if conftest stopped setting it
+    assert config.load_local_env() is True
+    assert os.environ["GROQ_API_KEY"] == "gsk-from-dotenv"
+    assert diagnostics.ai_status()["ready"] is True
+
+
+def test_ambient_relay_credentials_never_reach_a_test():
+    for name in ("ANTHROPIC_BASE_URL", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_API_KEY"):
+        assert name not in os.environ, f"{name} would let a test call the real relay"
 
 
 def test_doctor_reports_missing_provider_and_exits_nonzero(capsys):
