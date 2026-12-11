@@ -138,7 +138,11 @@ def _cmd_oracle(args: argparse.Namespace) -> int:
         for target in args.linkedin:
             profile = None if target.lower() in ("feed", "home", "me") else target
             # Restores the append dropped in 7791294; same wiring as the API route.
-            connectors.append(LinkedInConnector(li_at=li_cookie or None, profile=profile, db_conn=db_conn))
+            try:
+                connectors.append(LinkedInConnector(li_at=li_cookie or None, profile=profile, db_conn=db_conn))
+            except ValueError as e:
+                print(f"error: {e}", file=sys.stderr)
+                return 1
     if getattr(args, "idea_bank", None):
         for path in args.idea_bank:
             connectors.append(IdeaBankConnector(file_path=path))
@@ -278,6 +282,14 @@ def _cmd_transcribe(args: argparse.Namespace) -> int:
 def _cmd_lessons(args: argparse.Namespace) -> int:
     action = args.lessons_action
 
+    rule_id = None
+    if action in ("approve", "reject"):
+        try:
+            rule_id = int(args.rule_id)
+        except (TypeError, ValueError):
+            print(f"error: rule ID must be an integer, got {args.rule_id!r}", file=sys.stderr)
+            return 2
+
     db_conn = _make_db()
     store = LessonsStore(db_conn=db_conn)
 
@@ -293,11 +305,19 @@ def _cmd_lessons(args: argparse.Namespace) -> int:
         print()
 
     elif action == "approve":
-        store.approve(int(args.rule_id))
+        try:
+            store.approve(rule_id)
+        except (LookupError, ValueError) as e:
+            print(f"error: {e}", file=sys.stderr)
+            return 1
         print(f"Rule {args.rule_id} approved (status → active).")
 
     elif action == "reject":
-        store.reject(int(args.rule_id))
+        try:
+            store.reject(rule_id)
+        except (LookupError, ValueError) as e:
+            print(f"error: {e}", file=sys.stderr)
+            return 1
         print(f"Rule {args.rule_id} rejected.")
 
     elif action == "diff":

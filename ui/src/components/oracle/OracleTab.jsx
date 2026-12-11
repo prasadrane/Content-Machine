@@ -8,9 +8,11 @@ import CandidateStream from './CandidateStream'
 import ArchiveView from './ArchiveView'
 import InterviewModal from './InterviewModal'
 import { parseSources, validateSources } from './sourceInputs'
+import { useScanAbort, isAbortError } from './useScanAbort'
 
 export default function OracleTab({ onSendToCouncil, onSendToCouncilWithDraft, isActive = true }) {
   const initialArchiveLoaded = useRef(false)
+  const scanAbort = useScanAbort()
   const [selectedInterviewItem, setSelectedInterviewItem] = useState(null)
   const [oracleView, setOracleView] = useState('active') // 'active' | 'archive'
   const [sourceSubTab, setSourceSubTab] = useState('rss') // 'rss' | 'github' | 'linkedin'
@@ -198,11 +200,15 @@ export default function OracleTab({ onSendToCouncil, onSendToCouncilWithDraft, i
     }
 
     try {
-      await runOracleScan(payload, dispatchSSE)
+      await runOracleScan(payload, dispatchSSE, scanAbort.begin())
       fetchArchive()
     } catch (err) {
-      setError(err.message || 'Failed to scan and score ideas.')
-      setScanProgress(prev => prev ? ({ ...prev, phase: 'error', message: err.message }) : null)
+      if (isAbortError(err)) {
+        setScanProgress(prev => prev ? ({ ...prev, phase: 'stopped', message: 'Scan stopped' }) : null)
+      } else {
+        setError(err.message || 'Failed to scan and score ideas.')
+        setScanProgress(prev => prev ? ({ ...prev, phase: 'error', message: err.message }) : null)
+      }
     } finally {
       setLoading(false)
     }
@@ -278,6 +284,7 @@ export default function OracleTab({ onSendToCouncil, onSendToCouncilWithDraft, i
             liCount={liCount}
             totalSources={totalSources}
             onRun={handleRun}
+            onStop={scanAbort.stop}
             loading={loading}
             error={error}
             linkedInStatus={linkedInStatus}

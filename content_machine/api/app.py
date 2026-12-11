@@ -24,7 +24,7 @@ logger = logging.getLogger(__name__)
 from content_machine.asr.batch import BatchTranscriber
 from content_machine.connectors.github import GitHubConnector
 from content_machine.connectors.linkedin import LinkedInConnector
-from content_machine.connectors.rss import RSSConnector
+from content_machine.connectors.rss import RSSConnector, validate_feed_url
 from content_machine.council.loop import run_council
 from content_machine.distribution.engine import DistributionEngine
 from content_machine.lessons.differ import LessonsDiffer
@@ -128,9 +128,21 @@ async def workflow_validation_error_handler(
     return await request_validation_exception_handler(request, error)
 
 
+def _cors_origins() -> list[str]:
+    """Local UI origins only (server has no auth). Override: CONTENT_MACHINE_CORS_ORIGINS=a,b."""
+    env = os.environ.get("CONTENT_MACHINE_CORS_ORIGINS", "").strip()
+    if env:
+        return [o.strip() for o in env.split(",") if o.strip()]
+    return [
+        f"http://{host}:{port}"
+        for host in ("127.0.0.1", "localhost")
+        for port in (8080, 5174)
+    ]
+
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=_cors_origins(),
     allow_methods=["*"],
     allow_headers=["*"],
 )
@@ -371,6 +383,10 @@ def _build_oracle_components(req: OracleRunRequest):
 
     connectors = []
     for url in req.rss_urls:
+        try:
+            validate_feed_url(url)
+        except ValueError as e:
+            raise HTTPException(status_code=422, detail=str(e))
         connectors.append(
             RSSConnector(
                 url=url,
@@ -387,7 +403,7 @@ def _build_oracle_components(req: OracleRunRequest):
     if req.linkedin_profiles:
         for profile in req.linkedin_profiles:
             connectors.append(LinkedInConnector(li_at=li_cookie or None, profile=profile, db_conn=db_conn))
-    elif req.include_linkedin_feed or li_cookie:
+    elif req.include_linkedin_feed:
         try:
             connectors.append(LinkedInConnector(li_at=li_cookie or None, profile=None, db_conn=db_conn))
         except ValueError as e:
@@ -521,7 +537,6 @@ def oracle_scan_stream_get(
     rss_urls: list[str] = Query(default=[]),
     github_repos: list[str] = Query(default=[]),
     linkedin_profiles: list[str] = Query(default=[]),
-    linkedin_li_at: Optional[str] = None,
     include_linkedin_feed: bool = False,
     no_persist: bool = False,
     limit: Optional[int] = None,
@@ -532,7 +547,6 @@ def oracle_scan_stream_get(
         rss_urls=_clean_list(rss_urls),
         github_repos=_clean_list(github_repos),
         linkedin_profiles=_clean_list(linkedin_profiles),
-        linkedin_li_at=linkedin_li_at,
         include_linkedin_feed=include_linkedin_feed,
         no_persist=no_persist,
         limit=limit,
@@ -788,11 +802,21 @@ def lessons_list():
     return LessonsListResponse(rules=rules, pending=pending)
 
 
+def _lessons_call(fn, *args):
+    """Map store errors: LookupError -> 404 (unknown rule), ValueError -> 409 (invalid state)."""
+    try:
+        return fn(*args)
+    except LookupError as e:
+        raise HTTPException(status_code=404, detail=str(e))
+    except ValueError as e:
+        raise HTTPException(status_code=409, detail=str(e))
+
+
 @app.post("/api/lessons/{rule_id}/approve")
 def lessons_approve(rule_id: int):
     db_conn = _make_db()
     store = LessonsStore(db_conn=db_conn)
-    store.approve(rule_id)
+    _lessons_call(store.approve, rule_id)
     return {"ok": True, "rule_id": rule_id}
 
 
@@ -800,7 +824,7 @@ def lessons_approve(rule_id: int):
 def lessons_reject(rule_id: int):
     db_conn = _make_db()
     store = LessonsStore(db_conn=db_conn)
-    store.reject(rule_id)
+    _lessons_call(store.reject, rule_id)
     return {"ok": True, "rule_id": rule_id}
 
 
@@ -810,8 +834,9 @@ def lessons_custom(req: LessonsCustomRequest):
     store = LessonsStore(db_conn=db_conn)
     result = store.propose(rule=req.rule_text, project_id=req.provenance_project)
     
-    if req.auto_approve and result.rule_id:
-        store.approve(result.rule_id)
+    # Duplicate/conflicting proposals return the existing rule: never re-approve it.
+    if req.auto_approve and result.rule_id and result.inserted and not result.is_conflict:
+        _lessons_call(store.approve, result.rule_id)
         status = "active"
     else:
         status = "pending" if result.rule_id else "blocked"

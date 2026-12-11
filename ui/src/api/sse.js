@@ -1,12 +1,18 @@
 import { fetchWithReauth } from './client'
 import { authenticatedHeaders } from './session'
 
-export async function streamSSE(url, payload, dispatch) {
+/**
+ * POST a payload and dispatch Server-Sent Events to `dispatch(event, data)`.
+ * Resolves only after a `complete` event. Rejects on a truncated stream, an
+ * `error` frame, a handler exception, or when `signal` aborts (AbortError).
+ */
+export async function streamSSE(url, payload, dispatch, signal) {
   // Re-auth retry happens only here, before any of the stream is read.
   const res = await fetchWithReauth(url, async () => ({
     method: 'POST',
     headers: await authenticatedHeaders(url, { 'Content-Type': 'application/json' }),
     body: JSON.stringify(payload),
+    signal,
   }))
 
   if (!res.ok) {
@@ -24,36 +30,51 @@ export async function streamSSE(url, payload, dispatch) {
   let currentEvent = null
   let isComplete = false
 
-  while (!isComplete) {
-    const { done, value } = await reader.read()
-    if (done) break
+  // Returns true once the stream is finished (complete event seen).
+  const processLine = (line) => {
+    const trimmed = line.trim()
+    if (!trimmed) {
+      currentEvent = null
+      return false
+    }
+    if (trimmed.startsWith('event:')) {
+      currentEvent = trimmed.replace(/^event:\s*/, '').trim()
+      return false
+    }
+    if (!trimmed.startsWith('data:')) return false
+    const jsonStr = trimmed.replace(/^data:\s*/, '').trim()
+    let data
+    try {
+      data = JSON.parse(jsonStr)
+    } catch (err) {
+      console.error('Failed to parse SSE JSON:', err, jsonStr)
+      return false
+    }
+    if (currentEvent === 'error') {
+      throw new Error(data?.detail || data?.message || 'Scan stream reported an error')
+    }
+    dispatch(currentEvent, data)
+    return currentEvent === 'complete'
+  }
 
-    buffer += decoder.decode(value, { stream: true })
-    const lines = buffer.split('\n')
-    buffer = lines.pop() || '' // keep uncompleted partial line
-
-    for (const line of lines) {
-      const trimmed = line.trim()
-      if (!trimmed) {
-        currentEvent = null
-        continue
+  try {
+    while (!isComplete) {
+      const { done, value } = await reader.read()
+      if (done) {
+        buffer += decoder.decode()
+        if (buffer) isComplete = processLine(buffer)
+        buffer = ''
+        break
       }
-      if (trimmed.startsWith('event:')) {
-        currentEvent = trimmed.replace(/^event:\s*/, '').trim()
-      } else if (trimmed.startsWith('data:')) {
-        const jsonStr = trimmed.replace(/^data:\s*/, '').trim()
-        try {
-          const data = JSON.parse(jsonStr)
-          dispatch(currentEvent, data)
-          if (currentEvent === 'complete') {
-            isComplete = true
-            reader.cancel().catch(() => {})
-            break
-          }
-        } catch (err) {
-          console.error('Failed to parse SSE JSON:', err, jsonStr)
-        }
+      buffer += decoder.decode(value, { stream: true })
+      const lines = buffer.split('\n')
+      buffer = lines.pop() || '' // keep uncompleted partial line
+      for (const line of lines) {
+        if (processLine(line)) { isComplete = true; break }
       }
     }
+  } finally {
+    reader.cancel().catch(() => {})
   }
+  if (!isComplete) throw new Error('Scan stream ended before completion')
 }

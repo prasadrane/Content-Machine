@@ -9,6 +9,7 @@ import {
 } from 'lucide-react'
 import { DIMENSION_LABELS } from '../../lib/constants'
 import { formatTopicLabel } from '../../lib/topics'
+import { safeHttpUrl } from '../../lib/safeUrl'
 import { useCopyToClipboard } from '../../hooks/useCopyToClipboard'
 
 export default function CandidateCard({ candidate, onSendToCouncil, onOpenInterview, onDismiss }) {
@@ -79,6 +80,7 @@ export default function CandidateCard({ candidate, onSendToCouncil, onOpenInterv
     )
   }
 
+  const safeUrl = safeHttpUrl(candidate.url)
   const isPass = candidate.verdict === 'pass'
   const isReview = candidate.verdict === 'review'
   const scoreFormatted = typeof candidate.score === 'number' ? candidate.score.toFixed(2) : candidate.score
@@ -122,9 +124,9 @@ export default function CandidateCard({ candidate, onSendToCouncil, onOpenInterv
 
       {/* Title (Clickable link to source) */}
       <div>
-        {candidate.url ? (
+        {safeUrl ? (
           <a
-            href={candidate.url}
+            href={safeUrl}
             target="_blank"
             rel="noreferrer"
             className="cm-panel-title leading-snug inline-block"
@@ -198,9 +200,9 @@ export default function CandidateCard({ candidate, onSendToCouncil, onOpenInterv
           </button>
 
           {/* Open Source */}
-          {candidate.url && (
+          {safeUrl && (
             <a
-              href={candidate.url}
+              href={safeUrl}
               target="_blank"
               rel="noreferrer"
               className="cm-link inline-flex items-center gap-1"

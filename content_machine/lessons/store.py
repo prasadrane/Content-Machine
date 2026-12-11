@@ -13,6 +13,9 @@ Its token hash is stable across processes (hashlib, not the salted built-in
 ``hash()``), and conflict checks re-embed stored rule text instead of trusting
 stored vectors, so results do not change after a restart.
 Cosine similarity threshold: 0.8 (plan v2 §6 item 3).
+
+Approve/reject raise ``RuleNotFound`` (LookupError), ``InvalidRuleTransition``
+and ``RuleCapExceeded`` (ValueError) instead of silently doing nothing.
 """
 
 from __future__ import annotations
@@ -23,6 +26,18 @@ from dataclasses import dataclass
 from typing import Optional
 
 import numpy as np
+
+
+class RuleNotFound(LookupError):
+    """No lesson row with the given id."""
+
+
+class InvalidRuleTransition(ValueError):
+    """The requested status change is not allowed from the rule's current status."""
+
+
+class RuleCapExceeded(ValueError):
+    """Approving would exceed the active-rule cap."""
 
 
 # ---------------------------------------------------------------------------
@@ -60,7 +75,11 @@ def _stable_bucket(word: str, dim: int) -> int:
 
 
 class DefaultEmbedder:
-    """Fast deterministic token-hash embedding (pure NumPy, zero network, zero blocking)."""
+    """Fast deterministic token-hash embedding (pure NumPy, zero network, zero blocking).
+
+    Buckets come from ``_stable_bucket`` (blake2b), which is stable across
+    processes, unlike the built-in ``hash``, which PYTHONHASHSEED salts.
+    """
     DIM = 128
 
     def encode(self, text: str, normalize_embeddings: bool = True) -> np.ndarray:
@@ -199,13 +218,27 @@ class LessonsStore:
 
 
         # Insert as pending regardless of conflict (operator decides)
-        cur = self.db_conn.execute(
-            """
-            INSERT INTO lessons(rule_text, provenance_project, embedding, status)
-            VALUES (?, ?, ?, 'pending')
-            """,
-            (rule, project_id, emb_bytes),
-        )
+        try:
+            cur = self.db_conn.execute(
+                """
+                INSERT INTO lessons(rule_text, provenance_project, embedding, status)
+                VALUES (?, ?, ?, 'pending')
+                """,
+                (rule, project_id, emb_bytes),
+            )
+        except sqlite3.IntegrityError:
+            # Exact duplicate rule_text (UNIQUE): report it as a conflict with
+            # the existing row instead of raising.
+            self.db_conn.rollback()
+            existing = self.db_conn.execute(
+                "SELECT id FROM lessons WHERE rule_text=?", (rule,)
+            ).fetchone()
+            if existing is None:
+                raise
+            return ProposeResult(
+                rule_id=existing["id"], is_conflict=True,
+                conflict_rule_id=existing["id"], inserted=False,
+            )
         self.db_conn.commit()
         rule_id = cur.lastrowid
 
@@ -217,19 +250,50 @@ class LessonsStore:
             inserted=True,
         )
 
+    def _status_of(self, rule_id: int) -> str:
+        row = self.db_conn.execute(
+            "SELECT status FROM lessons WHERE id=?", (rule_id,)
+        ).fetchone()
+        if row is None:
+            raise RuleNotFound(f"lesson {rule_id} not found")
+        return row["status"]
+
     def approve(self, rule_id: int) -> None:
-        """Human approval: set status='active'."""
-        self.db_conn.execute(
-            "UPDATE lessons SET status='active' WHERE id=?", (rule_id,)
+        """Human approval: pending -> active, atomically honouring the cap.
+
+        Raises RuleNotFound, InvalidRuleTransition (not pending) or
+        RuleCapExceeded (active count already >= cap).
+        """
+        cur = self.db_conn.execute(
+            """
+            UPDATE lessons SET status='active'
+            WHERE id=? AND status='pending'
+              AND (SELECT COUNT(*) FROM lessons WHERE status='active') < ?
+            """,
+            (rule_id, self.cap),
         )
         self.db_conn.commit()
+        if cur.rowcount == 1:
+            return
+        status = self._status_of(rule_id)
+        if status != "pending":
+            raise InvalidRuleTransition(f"cannot approve a rule that is {status}")
+        raise RuleCapExceeded(f"active rule cap ({self.cap}) reached; merge rules first")
 
     def reject(self, rule_id: int) -> None:
-        """Human rejection: set status='rejected'."""
-        self.db_conn.execute(
-            "UPDATE lessons SET status='rejected' WHERE id=?", (rule_id,)
+        """Human rejection: pending/active -> rejected.
+
+        Raises RuleNotFound or InvalidRuleTransition (already rejected).
+        """
+        cur = self.db_conn.execute(
+            "UPDATE lessons SET status='rejected' WHERE id=? AND status IN ('pending','active')",
+            (rule_id,),
         )
         self.db_conn.commit()
+        if cur.rowcount == 1:
+            return
+        status = self._status_of(rule_id)
+        raise InvalidRuleTransition(f"cannot reject a rule that is {status}")
 
     def active_rules(self) -> list[sqlite3.Row]:
         """Return all active rules ordered by created_at."""

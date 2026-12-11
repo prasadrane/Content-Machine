@@ -117,6 +117,8 @@ def _evaluate_once(
             return slot, out, ""
         except AllRoutesFailed as e:
             return slot, None, str(e)
+        except Exception as e:  # one judge's bug must not abort the council; quorum decides
+            return slot, None, f"unexpected {type(e).__name__}: {e}"
 
     with ThreadPoolExecutor(max_workers=len(slots)) as pool:
         for slot, scores, err in pool.map(

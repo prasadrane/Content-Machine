@@ -23,7 +23,7 @@ Content-Machine/
 ├── AGENTS.md                     # Agent guide & operational instructions (this file)
 ├── ARCHITECTURE.md               # Subsystem deep-dive, data flow, state model
 ├── config.json                   # Router routes, model mappings, thresholds, RSS feeds
-├── requirements.txt              # Backend dependencies
+├── requirements.txt              # Backend deps (requirements-dev.txt adds pytest)
 ├── content_machine/              # Core Python package
 │   ├── __main__.py               # CLI entrypoint (serve, doctor, eval, mcp, oracle, council, transcribe, lessons, distribute, ...)
 │   ├── bootstrap.py              # Shared wiring: config, router, connectors for CLI and API
@@ -237,7 +237,17 @@ python -m content_machine lessons reject <rule_id>
 
 # Cross-channel distribution engine
 python -m content_machine distribute path/to/post.md --slug my-post
+
+# Strip AI tells from a draft
+python -m content_machine humanize draft.md --channel linkedin_post --tone punchy_direct
+
+# Idea bank (Excel): list | add | pack
+python -m content_machine idea-bank list
+
+# Image prompt generation
+python -m content_machine imageprompts IdeaBank.xlsx --dry-run
 ```
+Subcommands: `serve`, `doctor`, `eval`, `mcp`, `oracle`, `council`, `transcribe`, `lessons` (list/approve/reject/diff), `distribute`, `humanize`, `idea-bank` (list/add/pack), `imageprompts`.
 
 ---
 

@@ -34,7 +34,7 @@ describe('OracleTab', () => {
     expect(screen.getByText('2 sources configured')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Scan & Score Candidates' }))
     await waitFor(() => expect(oracleApi.runOracleScan).toHaveBeenCalledWith(
-      expect.objectContaining({ rss_urls: ['https://one.example/rss', 'https://two.example/feed'] }), expect.any(Function),
+      expect.objectContaining({ rss_urls: ['https://one.example/rss', 'https://two.example/feed'] }), expect.any(Function), expect.any(AbortSignal),
     ))
   })
 
@@ -44,7 +44,7 @@ describe('OracleTab', () => {
     fireEvent.click(screen.getByRole('button', { name: /r\/LocalLLaMA/i }))
     fireEvent.click(screen.getByRole('button', { name: 'Scan & Score Candidates' }))
     await waitFor(() => expect(oracleApi.runOracleScan).toHaveBeenCalledWith(
-      expect.objectContaining({ rss_urls: ['https://one.example/rss', 'https://two.example/feed', 'https://www.reddit.com/r/LocalLLaMA/top/.rss?t=week'] }), expect.any(Function),
+      expect.objectContaining({ rss_urls: ['https://one.example/rss', 'https://two.example/feed', 'https://www.reddit.com/r/LocalLLaMA/top/.rss?t=week'] }), expect.any(Function), expect.any(AbortSignal),
     ))
   })
 
@@ -67,6 +67,32 @@ describe('OracleTab', () => {
     expect(screen.getByRole('textbox')).toHaveValue('https://github.com/facebook/react')
   })
 
+  it('Stop aborts the running scan and shows a neutral stopped status', async () => {
+    await setupScan()
+    let signal
+    oracleApi.runOracleScan.mockImplementation((_p, _d, sig) => {
+      signal = sig
+      return new Promise((_res, rej) => sig.addEventListener('abort', () => rej(new DOMException('Aborted', 'AbortError'))))
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Scan & Score Candidates' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Stop scan' }))
+    expect(signal.aborted).toBe(true)
+    expect(await screen.findByText('Scan stopped')).toBeInTheDocument()
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Stop scan' })).toBeNull()
+  })
+  it('aborts the running scan on unmount', async () => {
+    linkedinApi.getLinkedInStatus.mockResolvedValue({ connected: false })
+    oracleApi.getOracleHistory.mockResolvedValue({ items: [], total: 0, topics: [] })
+    let signal
+    oracleApi.runOracleScan.mockImplementation((_p, _d, sig) => { signal = sig; return new Promise(() => {}) })
+    let utils
+    await act(async () => { utils = render(<OracleTab onSendToCouncil={vi.fn()} onSendToCouncilWithDraft={vi.fn()} />) })
+    fireEvent.click(screen.getByRole('button', { name: 'Scan & Score Candidates' }))
+    await waitFor(() => expect(signal).toBeDefined())
+    utils.unmount()
+    expect(signal.aborted).toBe(true)
+  })
   it('loads linkedin status + archive on mount', async () => {
     linkedinApi.getLinkedInStatus.mockResolvedValue({ connected: false })
     oracleApi.getOracleHistory.mockResolvedValue({ items: [], total: 0, topics: [] })

@@ -73,6 +73,12 @@ class ProfileManager:
         if not self.runtime_path.exists():
             if self.seed_path.exists():
                 shutil.copyfile(self.seed_path, self.runtime_path)
+                # Record the seed version so knowledge.provider's sync_seed
+                # does not mistake later edits for a stale copy.
+                try:
+                    paths.record_seed_hash(self.seed_path, self.runtime_path)
+                except OSError:
+                    pass
             else:
                 self._write_default_voice_guide()
 
