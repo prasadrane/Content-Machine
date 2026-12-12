@@ -1,4 +1,4 @@
-anthropic==1.4.0
+anthropic==2.18.0
 # openai pin dropped 2026-09-09: gateway has no OpenAI-protocol path (spikes/RESULTS.md);
 # only consumer was spikes/spike_structured_outputs.py qwen_client() (function-local import, spike completed).
 # >= pins (not ==): serverless runtimes may resolve newer pythons where
