@@ -17,7 +17,7 @@ numpy>=1.26
 openpyxl>=3.1.5
 # Agent orchestration (content_machine/agent): capped below the next major so a
 # breaking release cannot reach CI unannounced.
-langgraph>=1.2,<2
+langgraph>=1.3.0,<2
 langgraph-checkpoint-sqlite>=3.1.3,<4
 mcp>=1.10,<2
 # Optional, NOT installed by default (heavy; serverless never needs it):
