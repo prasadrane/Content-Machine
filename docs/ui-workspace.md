@@ -1,5 +1,9 @@
 # Editorial workspace behavior
 
+Future redesign: [creator workflow product plan](ui-workflow-plan.md). That
+proposal replaces the earlier demo-led UX direction for future work; the behavior
+and validation documented below describe the existing implementation.
+
 The UI keeps the existing editorial visual identity and offers direct entry to
 signal discovery, draft review, and channel adaptation. The optional read-only
 sample never grants approval to the operator's working text.
