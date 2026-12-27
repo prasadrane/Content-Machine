@@ -65,7 +65,7 @@ describe('AuthGate', () => {
     const service = fakeService({ user: { id: 'one' }, access_token: 'old', expires_at: 1 })
     render(<AuthGate service={service}><p>Private content</p></AuthGate>)
     await screen.findByRole('alert')
-    expect(window.location.hash).toBe('#/workflow')
+    await waitFor(() => expect(window.location.hash).toBe('#/workflow'))
   })
 
   it('keeps the workspace hidden and offers a retry when sign-out fails', async () => {
