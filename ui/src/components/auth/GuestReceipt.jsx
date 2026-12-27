@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react'
+import React, { useLayoutEffect, useRef, useState } from 'react'
 import { getGuestTransfer } from '../../api/guests'
 
 export function GuestReceipt({ transferId }) {
@@ -7,7 +7,8 @@ export function GuestReceipt({ transferId }) {
   const [pending, setPending] = useState(false)
   const generation = useRef(0)
   const inFlight = useRef(false)
-  useEffect(() => {
+  // Layout effect: resetting after paint could discard a click made in between.
+  useLayoutEffect(() => {
     generation.current += 1
     setReceipt(null); setError(''); setPending(false); inFlight.current = false
     return () => { generation.current += 1 }
