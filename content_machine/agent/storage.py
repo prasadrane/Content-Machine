@@ -59,6 +59,8 @@ CREATE TABLE IF NOT EXISTS agent_events (
 
 
 def migrate_agent(conn: sqlite3.Connection) -> None:
+    if getattr(conn, "dialect", None) == "postgresql":
+        return  # installed by the operator, see agent/hosted.py
     with atomic_write(conn):
         for statement in MIGRATION_STATEMENTS:
             conn.execute(statement)
@@ -79,11 +81,36 @@ _SELECT = ("SELECT run_id, owner_id, item_id, status, options_json, attempt, lea
            " error_json, created_at, updated_at FROM agent_runs")
 
 
-def create_run(conn: sqlite3.Connection, principal: Principal, item_id: str, options: dict) -> dict:
+def runs_since(conn: sqlite3.Connection, since: str) -> int:
+    """Runs started by anyone since an ISO time or date (the site-wide limit)."""
+    migrate_agent(conn)
+    return int(conn.execute("SELECT COUNT(*) FROM agent_runs WHERE created_at >= ?", (since,)).fetchone()[0])
+
+
+def expired_runs(conn: sqlite3.Connection, cutoff: str, limit: int) -> list[str]:
+    rows = conn.execute("SELECT run_id FROM agent_runs WHERE updated_at < ? ORDER BY updated_at LIMIT ?",
+                        (cutoff, limit)).fetchall()
+    return [row[0] for row in rows]
+
+
+def delete_run(conn: sqlite3.Connection, run_id: str) -> None:
+    with atomic_write(conn):
+        conn.execute("DELETE FROM agent_events WHERE run_id=?", (run_id,))
+        conn.execute("DELETE FROM agent_runs WHERE run_id=?", (run_id,))
+
+
+def create_run(conn: sqlite3.Connection, principal: Principal, item_id: str, options: dict,
+               *, daily_limit: int | None = None) -> dict:
+    """Record a new run. ``daily_limit`` caps the whole site per UTC day, counted in the
+    same serialized write as the insert so simultaneous starts cannot pass it."""
     migrate_agent(conn)
     run_id = f"run_{uuid.uuid4().hex}"
     now = utc_timestamp()
     with atomic_write(conn):
+        if daily_limit is not None and runs_since(conn, now[:10]) >= daily_limit:
+            raise WorkflowError(429, "agent_daily_limit",
+                                "Today's shared agent runs are used up. They reset at midnight UTC. "
+                                "You can still create a draft suggestion or write your own.")
         conn.execute(
             "INSERT INTO agent_runs (run_id, owner_id, item_id, status, options_json, attempt,"
             " lease_until, error_json, created_at, updated_at)"

@@ -175,10 +175,10 @@ def _agent_signals(request, conn, principal, items) -> tuple[dict[str, str], dic
     try:
         from content_machine.agent import runner
         from content_machine.agent import storage as agent_storage
-        from content_machine.agent.routes import _checkpointer
+        from content_machine.agent.routes import local_checkpointer
         from content_machine.workflow.approvals import get_approval
         from content_machine.workflow.versions import get_version
-        checkpointer = _checkpointer(request)
+        checkpointer = local_checkpointer(request)
     except WorkflowError:
         return {}, {}
     angles: dict[str, str] = {}

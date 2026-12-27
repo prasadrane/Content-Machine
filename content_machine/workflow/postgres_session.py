@@ -1,6 +1,7 @@
 """Narrow sqlite3-style session over a psycopg connection for workflow services.
 
-Translates qmark SQL to ``%s``, restricts statements to ``workflow_*`` tables,
+Translates qmark SQL to ``%s``, restricts statements to ``workflow_*`` tables
+and the two agent run tables,
 maps ``BEGIN IMMEDIATE`` to a writer-serialising advisory lock, and redacts
 driver errors. It is a protocol adapter only; it does not open connections.
 """
@@ -18,6 +19,7 @@ from .errors import WorkflowError
 _IDENT = re.compile(r'[A-Za-z_][A-Za-z0-9_]*')
 _DOLLAR = re.compile(r'\$([A-Za-z_][A-Za-z0-9_]*)?\$')
 _TABLE_REF = re.compile(r'\b(?:FROM|JOIN|INTO|UPDATE(?!\s+SET\b))\s+((?:public\.)?[A-Za-z_][A-Za-z0-9_]*)', re.I)
+_AGENT_TABLES = {'agent_runs', 'agent_events'}  # installed in the agent schema
 _FORBIDDEN = re.compile(r'^\s*(?:PRAGMA|CREATE|ALTER|DROP|TRUNCATE|GRANT|REVOKE|COPY|ATTACH|VACUUM)\b', re.I)
 _SAVEPOINT = re.compile(r'^(SAVEPOINT|RELEASE(?:\s+SAVEPOINT)?|ROLLBACK\s+TO(?:\s+SAVEPOINT)?)\s+([A-Za-z_][A-Za-z0-9_]*)$', re.I)
 _WRITER_LOCK = "SELECT pg_advisory_xact_lock(hashtext('content_machine_workflow_writers'))"
@@ -229,7 +231,8 @@ class PostgresSession:
             raise sqlite3.ProgrammingError('Statement is not supported.')
         tables = _TABLE_REF.findall(code)
         for table in tables:
-            if not table.lower().removeprefix('public.').startswith('workflow_'):
+            name = table.lower()
+            if not name.removeprefix('public.').startswith('workflow_') and name not in _AGENT_TABLES:
                 raise sqlite3.ProgrammingError('Table is not supported.')
         if re.search(r'\bsqlite_\w+', code, re.I):
             raise sqlite3.ProgrammingError('Table is not supported.')

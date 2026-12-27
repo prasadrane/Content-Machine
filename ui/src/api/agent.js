@@ -5,6 +5,7 @@ import { fetchJson } from './client'
 const base = '/api/workflow/agent'
 const runPath = id => `${base}/runs/${encodeURIComponent(id)}`
 
+export const getAgentStatus = () => fetchJson(`${base}/status`)
 export const startAgentRun = (itemId, body = {}) =>
   fetchJson(`${base}/items/${encodeURIComponent(itemId)}/runs`, { method: 'POST', body })
 export const listAgentRuns = itemId => fetchJson(`${base}/items/${encodeURIComponent(itemId)}/runs`)

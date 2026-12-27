@@ -2,6 +2,7 @@
 import sys
 from urllib.parse import urlsplit
 
+from content_machine.agent import hosted
 from content_machine.workflow.errors import WorkflowError
 from content_machine.workflow.hosted_auth import SupabaseAuthenticator
 from content_machine.workflow.hosted_configuration import (
@@ -41,15 +42,19 @@ def configure_hosted_workflow(app, values):
         # closed through the existing missing-auth/storage guards.
         return
 
-    def connection():
+    agent_on = hosted.enabled(values)
+    search_path = hosted.SESSION_SEARCH_PATH if agent_on else 'public,pg_catalog'
+
+    def open_storage(build):
         raw = None
-        try:
+
+        def connect(**options):
+            nonlocal raw
             import psycopg
-            raw = psycopg.connect(config.database_url, autocommit=True,
-                                   connect_timeout=10, prepare_threshold=None,
-                                   options='-c search_path=public,pg_catalog -c statement_timeout=30000 -c lock_timeout=10000',
-                                   **tls)
-            return PostgresSession(raw)
+            raw = psycopg.connect(config.database_url, autocommit=True, connect_timeout=10, **options, **tls)
+            return raw
+        try:
+            return build(connect)
         except Exception as exc:
             if raw is not None:
                 raw.close()
@@ -65,5 +70,12 @@ def configure_hosted_workflow(app, values):
             raise WorkflowError(503, 'workflow_storage_unavailable',
                                 'Workspace storage is temporarily unavailable. Try again.') from None
 
+    def connection():
+        return open_storage(lambda connect: PostgresSession(connect(
+            prepare_threshold=None,
+            options=f'-c search_path={search_path} -c statement_timeout=30000 -c lock_timeout=10000')))
+
+    if agent_on:
+        app.state.agent_checkpointer_factory = lambda: open_storage(hosted.open_checkpointer)
     app.state.workflow_authenticator = authenticator
     app.state.workflow_connection_factory = connection

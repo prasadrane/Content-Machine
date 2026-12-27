@@ -90,6 +90,7 @@ class AgentContext:
     grounder: Callable | None
     execution_factory: Callable[[str], Any]
     gate: float = 9.0
+    concurrency: int | None = None
     calls: list = field(default_factory=list)
 
 
@@ -387,7 +388,7 @@ def ground_node(state: AgentState, config) -> dict:
 def _after_brief(state: AgentState):
     if state.get("brief_decision") == "cancelled":
         return END
-    claims = (state.get("brief") or {}).get("claims", [])[:MAX_RESEARCHED_CLAIMS]
+    claims = (state.get("brief") or {}).get("claims", [])[:int(state.get("options", {}).get("max_claims", MAX_RESEARCHED_CLAIMS))]
     if not claims:
         return "author_gate"
     material = state.get("material", [])

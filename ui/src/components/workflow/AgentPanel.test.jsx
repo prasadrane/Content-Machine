@@ -1,12 +1,12 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import AgentPanel from './AgentPanel'
-import { advanceAgentRun, cancelAgentRun, getAgentRun, listAgentRuns, resumeAgentRun, startAgentRun } from '../../api/agent'
+import { advanceAgentRun, cancelAgentRun, getAgentRun, getAgentStatus, listAgentRuns, resumeAgentRun, startAgentRun } from '../../api/agent'
 
 vi.mock('../../api/agent', () => ({
   startAgentRun: vi.fn(), advanceAgentRun: vi.fn(), resumeAgentRun: vi.fn(), cancelAgentRun: vi.fn(),
-  listAgentRuns: vi.fn(), getAgentRun: vi.fn(),
+  listAgentRuns: vi.fn(), getAgentRun: vi.fn(), getAgentStatus: vi.fn(),
 }))
 
 const brief = {
@@ -135,5 +135,51 @@ describe('AgentPanel', () => {
     } finally {
       vi.useRealTimers()
     }
+  })
+})
+
+describe('AgentPanel on a hosted site', () => {
+  beforeEach(() => vi.stubEnv('VITE_WORKSPACE_MODE', 'open'))
+  afterEach(() => vi.unstubAllEnvs())
+
+  it('stays hidden when runs are not offered, or the check fails', async () => {
+    getAgentStatus.mockResolvedValueOnce({ available: false }).mockRejectedValueOnce(new Error('offline'))
+    for (let i = 0; i < 2; i += 1) {
+      const { unmount } = render(<AgentPanel flow={flowWith()} />)
+      await waitFor(() => expect(getAgentStatus).toHaveBeenCalledTimes(i + 1))
+      expect(screen.queryByText(/let the agent draft it/i)).toBeNull()
+      expect(listAgentRuns).not.toHaveBeenCalled()
+      unmount()
+    }
+  })
+
+  it('shows the shared runs left and starts one', async () => {
+    getAgentStatus.mockResolvedValueOnce({ available: true, daily_runs: 3, runs_left: 2 })
+      .mockResolvedValue({ available: true, daily_runs: 3, runs_left: 1 })
+    startAgentRun.mockResolvedValue(run('cancelled'))
+    render(<AgentPanel flow={flowWith()} />)
+    await userEvent.click(await screen.findByText(/let the agent draft it/i))
+    expect(screen.getByText('2 of 3 shared agent runs left today.')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Run the agent' }))
+    expect(await screen.findByText('1 of 3 shared agent runs left today.')).toBeInTheDocument()
+  })
+
+  it('explains when the shared runs are used up', async () => {
+    getAgentStatus.mockResolvedValue({ available: true, daily_runs: 3, runs_left: 0 })
+    render(<AgentPanel flow={flowWith()} />)
+    await userEvent.click(await screen.findByText(/let the agent draft it/i))
+    expect(screen.getByRole('button', { name: 'Run the agent' })).toBeDisabled()
+    expect(screen.getByText(/reset at midnight UTC/)).toBeInTheDocument()
+  })
+
+  it('can continue a run after a request fails', async () => {
+    getAgentStatus.mockResolvedValue({ available: true, daily_runs: 3, runs_left: 2 })
+    startAgentRun.mockResolvedValue(run('running'))
+    advanceAgentRun.mockRejectedValueOnce(new Error('The request timed out.')).mockResolvedValue(run('ready_for_approval'))
+    render(<AgentPanel flow={flowWith()} />)
+    await userEvent.click(await screen.findByText(/let the agent draft it/i))
+    await userEvent.click(screen.getByRole('button', { name: 'Run the agent' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Continue the run' }))
+    expect(await screen.findByText(/ready for your approval in the approve stage/i)).toBeInTheDocument()
   })
 })

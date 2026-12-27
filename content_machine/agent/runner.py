@@ -45,7 +45,6 @@ INTERRUPT_EVENTS = {
 }
 
 _graph_lock = threading.Lock()
-_graphs: dict[int, Any] = {}
 _savers: dict[str, Any] = {}
 
 
@@ -66,11 +65,11 @@ def default_checkpointer():
 
 
 def compiled_graph(checkpointer):
+    # Kept on the saver, so a request-scoped (hosted) saver takes its graph with it.
     with _graph_lock:
-        graph = _graphs.get(id(checkpointer))
+        graph = getattr(checkpointer, "_agent_graph", None)
         if graph is None:
-            graph = build_graph(checkpointer)
-            _graphs[id(checkpointer)] = graph
+            graph = checkpointer._agent_graph = build_graph(checkpointer)
         return graph
 
 
@@ -78,7 +77,7 @@ def _config(run_id: str, ctx: AgentContext | None = None) -> dict:
     configurable: dict = {"thread_id": run_id}
     if ctx is not None:
         configurable["agent_ctx"] = ctx
-    return {"configurable": configurable, "max_concurrency": MAX_CONCURRENCY}
+    return {"configurable": configurable, "max_concurrency": (ctx.concurrency if ctx else None) or MAX_CONCURRENCY}
 
 
 def pending_input(state) -> dict | None:

@@ -106,11 +106,21 @@ def get_agent_planner(app):
     return get_agent_provider(app, 'plan')
 
 
-def review(snapshot, *, execution=None):
+def _scored(snapshot, execution):
     router, cfg = _router_and_config()
     if execution is not None:
         router = execution.wrap_router(router)
-    advice = review_snapshot(snapshot, router, cfg, DEFAULT_RUBRIC.read_text(encoding='utf-8'))
+    return review_snapshot(snapshot, router, cfg, DEFAULT_RUBRIC.read_text(encoding='utf-8')), router, cfg
+
+
+def review_scores(snapshot, *, execution=None):
+    """Council scores and notes only. The agent revises from the notes, so it never
+    pays for the separate wording suggestion."""
+    return validate_review_advice(_scored(snapshot, execution)[0], snapshot)
+
+
+def review(snapshot, *, execution=None):
+    advice, router, cfg = _scored(snapshot, execution)
     try:
         advice['proposals'] = suggest_wording(snapshot, router, [cfg.models.writer])
     except Exception:
@@ -122,3 +132,12 @@ def review(snapshot, *, execution=None):
             'Local cleanup suggested because model wording assistance was unavailable. Review before saving.'
             if advice['proposals'] else 'Wording suggestion unavailable. Your Council advice is preserved.')
     return validate_review_advice(advice, snapshot)
+
+
+AGENT_REVIEW = {review: review_scores}
+
+
+def get_agent_reviewer(app):
+    """The configured reviewer without its wording call; injected reviewers are kept."""
+    provider = get_provider(app, 'review')
+    return AGENT_REVIEW.get(provider, provider)

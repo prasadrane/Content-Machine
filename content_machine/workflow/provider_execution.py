@@ -113,7 +113,7 @@ class ProviderExecution:
     def invoke(self, provider, snapshot, **kwargs):
         from content_machine.workflow import runtime
         try:
-            if provider in (runtime.generate, runtime.review, runtime.plan, runtime.research, runtime.ground):
+            if provider in (runtime.generate, runtime.review, runtime.review_scores, runtime.plan, runtime.research, runtime.ground):
                 result = provider(snapshot, execution=self, **kwargs)
             elif self.metered:
                 raise WorkflowError(503, 'guest_provider_unavailable',
@@ -242,8 +242,8 @@ class ProviderExecution:
                     _, created = budget.reserve(conn, pool=pool, day=datetime.now(timezone.utc).date().isoformat(),
                         request_id=key, subject_id=self.subject_id, provider=route.protocol, model=model,
                         units=units, daily_limit=daily_limit, max_inflight=max_inflight,
-                        # One subject may fan out up to `max_inflight` calls (Council) and retry once.
-                        subject_daily_limit=max(units * max_inflight * 2, daily_limit // 4),
+                        # No per-visitor share: the pool's daily limit is the only one.
+                        subject_daily_limit=daily_limit,
                         subject_max_inflight=max_inflight, lease_s=LEASE_S)
                 except WorkflowError as error:
                     if error.code not in _BUDGET_CODES:
