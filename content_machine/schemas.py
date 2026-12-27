@@ -29,7 +29,9 @@ class IdeaScore(BaseModel):
     specificity: float = Field(ge=0, le=10, description="Anecdotal specificity: metrics, dates, dialogue")
     counter_intuitive: float = Field(ge=0, le=10, description="Disruption of standard industry assumptions")
     generic_penalty_applied: bool = Field(description="Concept is a known business cliche; -0.50 composite penalty")
-    composite: float = Field(ge=0, le=10)
+    # Model arithmetic is not trusted (the -0.50 penalty can yield -0.5); the
+    # scorer recomputes the composite, so only a loose sanity bound applies here.
+    composite: float = Field(ge=-1, le=11)
     rationale: str
 
 

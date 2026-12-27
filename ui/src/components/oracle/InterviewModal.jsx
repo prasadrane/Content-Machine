@@ -9,6 +9,7 @@ import {
 } from 'lucide-react'
 import { getBrief, synthesizeDraft } from '../../api/interview'
 import { useVoiceRecording } from '../../hooks/useVoiceRecording'
+import { safeHttpUrl } from '../../lib/safeUrl'
 import {
   ExecutiveBriefingSection,
   PersonaQuestionsSection,
@@ -157,9 +158,9 @@ export default function InterviewModal({ item, onClose, onSynthesizeComplete, on
             <h2 className="text-xl font-serif font-medium text-anthropic-slate-dark leading-snug">
               {item.title}
             </h2>
-            {item.url && (
+            {safeHttpUrl(item.url) && (
               <a
-                href={item.url}
+                href={safeHttpUrl(item.url)}
                 target="_blank"
                 rel="noreferrer"
                 className="cm-link inline-flex items-center gap-1"

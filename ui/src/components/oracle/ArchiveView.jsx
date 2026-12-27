@@ -1,6 +1,7 @@
 import React from 'react'
 import { Search, X, RotateCw, Tag, Database, ExternalLink, Sparkles, ArrowRight } from 'lucide-react'
 import { formatTopicLabel } from '../../lib/topics'
+import { safeHttpUrl } from '../../lib/safeUrl'
 import TopicIcon from './TopicIcon'
 
 export default function ArchiveView({
@@ -150,10 +151,10 @@ export default function ArchiveView({
                     {item.created_at && <span className="text-anthropic-cloud-dark">
                       {new Date(item.created_at).toLocaleDateString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}
                     </span>}
-                    {item.url && (
+                    {safeHttpUrl(item.url) && (
                       <>
                         <span className="text-anthropic-cloud-medium">&bull;</span>
-                        <a href={item.url} target="_blank" rel="noreferrer" className="cm-link flex items-center gap-1">
+                        <a href={safeHttpUrl(item.url)} target="_blank" rel="noreferrer" className="cm-link flex items-center gap-1">
                           <span>source</span>
                           <ExternalLink className="w-2.5 h-2.5" />
                         </a>

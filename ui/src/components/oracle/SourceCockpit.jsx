@@ -37,6 +37,7 @@ export default function SourceCockpit({
   liCount,
   totalSources,
   onRun,
+  onStop,
   loading,
   error,
   linkedInStatus,
@@ -254,6 +255,11 @@ export default function SourceCockpit({
             </>
           )}
         </button>
+        {loading && onStop && (
+          <button type="button" className="cm-button cm-button-secondary w-full" onClick={onStop}>
+            Stop scan
+          </button>
+        )}
       </div>
     </form>
   )
