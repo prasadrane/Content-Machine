@@ -24,8 +24,8 @@ export default function App() {
           <div className="flex items-center gap-2.5">
             <div className="w-7 h-7 rounded-lg flex items-center justify-center shrink-0">
               <svg width="24" height="24" viewBox="0 0 48 48" fill="none" className="shrink-0" aria-hidden="true">
-                <rect x="6" y="16" width="24" height="24" rx="6" stroke="#141413" strokeWidth="2.5" />
-                <rect x="18" y="8" width="24" height="24" rx="6" fill="#141413" />
+                <rect x="6" y="16" width="24" height="24" rx="6" stroke="currentColor" strokeWidth="2.5" />
+                <rect x="18" y="8" width="24" height="24" rx="6" fill="var(--cm-secondary-strong)" />
               </svg>
             </div>
             <span className="font-serif font-semibold tracking-tight text-lg">
@@ -46,8 +46,8 @@ export default function App() {
           </nav>
 
           {/* Minimal Live Status */}
-          <div className="cm-muted flex items-center gap-2">
-            <span className={`w-2 h-2 rounded-full ${serverOnline ? 'bg-emerald-600' : 'bg-[#c6613f]'}`} />
+          <div className="cm-server-status">
+            <span className={`cm-server-dot ${serverOnline ? '' : 'cm-server-dot-offline'}`} />
             <span>{serverOnline ? 'Online' : 'Offline'}</span>
           </div>
         </div>

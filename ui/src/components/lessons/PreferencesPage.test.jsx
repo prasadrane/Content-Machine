@@ -22,6 +22,12 @@ beforeEach(() => {
 })
 
 describe('creator writing preferences', () => {
+  it('labels seeded guidance as a starter example, not as added by the visitor', async () => {
+    api.getPreferences.mockResolvedValue({ preferences: [{ ...active, origin_ref: 'starter' }] })
+    render(<PreferencesPage />)
+    expect(await screen.findByText('Starter example')).toBeInTheDocument()
+    expect(screen.queryByText('Added by you')).not.toBeInTheDocument()
+  })
   it('explains reusable preferences without generalizing item-specific facts automatically', async () => {
     render(<PreferencesPage />)
     await userEvent.click(await screen.findByRole('button', { name: /add preference/i }))

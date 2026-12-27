@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react'
 import { onUnauthorized } from '../../api/session'
 import { GuestReadiness } from './GuestReadiness'
 import { GuestTransfer } from './GuestTransfer'
+import { OpenGate } from './OpenGate'
 import WelcomeLanding from './WelcomeLanding'
 import { clearGuestProof, retainGuestProof } from './guestProof'
 
@@ -76,6 +77,7 @@ export function AuthGate({ service, error: configurationError, children }) {
 
   if (configurationError || !service) return <p role="alert">{configurationError || 'Workspace configuration is unavailable.'}</p>
   if (service.mode === 'local') return children
+  if (service.mode === 'open') return <OpenGate service={service}>{children}</OpenGate>
   if (state.loading) return <p role="status">Loading your workspace…</p>
 
   const run = async action => {

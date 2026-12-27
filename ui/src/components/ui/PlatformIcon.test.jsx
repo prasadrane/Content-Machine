@@ -7,28 +7,41 @@ import { FORMATS, PLATFORMS, getPlatform } from '../../lib/platforms'
 const NO_EMOJI = /[\u{1F000}-\u{1FAFF}\u{2190}-\u{21FF}\u{2600}-\u{27BF}\u{2B00}-\u{2BFF}\u{FE0F}]/u
 
 describe('PlatformIcon', () => {
-  it('renders a recognizable brand path for every brand platform', () => {
-    for (const platform of ['linkedin', 'x', 'youtube', 'instagram']) {
+  it('draws each brand in its own colour token, never currentColor', () => {
+    const tokens = {
+      linkedin: '--cm-brand-linkedin',
+      x: '--cm-brand-x',
+      youtube: '--cm-brand-youtube',
+      instagram: '--cm-brand-instagram-pink',
+      newsletter: '--cm-brand-newsletter',
+    }
+    for (const [platform, token] of Object.entries(tokens)) {
       const { container, unmount } = render(<PlatformIcon platform={platform} />)
       const svg = container.querySelector('svg')
-      expect(svg).not.toBeNull()
       expect(svg).toHaveAttribute('viewBox', '0 0 16 16')
-      expect(svg).toHaveAttribute('fill', 'currentColor')
-      expect(svg.querySelectorAll('path')).toHaveLength(1)
-      expect(svg.querySelector('path').getAttribute('d')).toBeTruthy()
+      expect(svg).toHaveAttribute('aria-hidden', 'true')
+      expect(svg).not.toHaveAttribute('fill', 'currentColor')
+      expect(svg.innerHTML).toContain(`var(${token})`)
+      expect(svg.innerHTML).toContain('var(--cm-on-accent)')
       unmount()
     }
   })
 
-  it('renders neutral non-brand icons for newsletter and video', () => {
-    for (const platform of ['newsletter', 'generic_video']) {
-      const { container, unmount } = render(<PlatformIcon platform={platform} />)
-      const svg = container.querySelector('svg')
-      expect(svg).not.toBeNull()
-      expect(svg).toHaveAttribute('aria-hidden', 'true')
-      expect(svg).not.toHaveAttribute('viewBox', '0 0 16 16')
-      unmount()
-    }
+  it('gives every Instagram icon its own gradient id', () => {
+    const { container } = render(<><PlatformIcon platform="instagram" /><PlatformIcon platform="instagram" /></>)
+    const ids = [...container.querySelectorAll('linearGradient')].map(g => g.id)
+    expect(ids).toHaveLength(2)
+    expect(ids[0]).toBeTruthy()
+    expect(ids[0]).not.toBe(ids[1])
+    const fills = [...container.querySelectorAll('svg')].map(s => s.innerHTML.match(/url\(#([^)]+)\)/)[1])
+    expect(fills).toEqual(ids)
+  })
+
+  it('keeps the neutral icon for generic video', () => {
+    const { container } = render(<PlatformIcon platform="generic_video" />)
+    const svg = container.querySelector('svg')
+    expect(svg).toHaveAttribute('aria-hidden', 'true')
+    expect(svg).not.toHaveAttribute('viewBox', '0 0 16 16')
   })
 
   it('falls back to a neutral icon for unknown identifiers', () => {

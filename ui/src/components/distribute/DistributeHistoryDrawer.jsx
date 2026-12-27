@@ -44,7 +44,7 @@ export default function DistributeHistoryDrawer({
   const councilCount = items.filter((i) => !i.has_bundle).length
 
   return (
-    <div className="fixed inset-0 z-50 flex justify-end bg-[#141413]/50 backdrop-blur-xs animate-fadeIn">
+    <div className="fixed inset-0 z-50 flex justify-end bg-anthropic-slate-dark/50 backdrop-blur-xs animate-fadeIn">
       {/* Click outside backdrop to close */}
       <div className="absolute inset-0" onClick={onClose} />
 
@@ -53,7 +53,7 @@ export default function DistributeHistoryDrawer({
         <div className="cm-page-header p-5 shrink-0">
           <div>
             <h3 className="cm-panel-title flex items-center gap-2">
-              <History className="w-4 h-4 text-[#c6613f]" />
+              <History className="w-4 h-4 text-anthropic-accent" />
               <span>Content History & Past Posts</span>
             </h3>
             <p className="cm-muted mt-0.5">
@@ -74,7 +74,7 @@ export default function DistributeHistoryDrawer({
         <div className="cm-subpanel space-y-3 shrink-0">
           {/* Search bar */}
           <div className="relative">
-            <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-[#87867f]" />
+            <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-anthropic-cloud-dark" />
             <input
               type="text"
               aria-label="Search content history"
@@ -125,14 +125,14 @@ export default function DistributeHistoryDrawer({
         <div className="flex-1 overflow-y-auto p-4 space-y-3">
           {loading && (
             <div className="cm-muted text-center space-y-2">
-              <RotateCw className="w-5 h-5 mx-auto animate-spin text-[#c6613f]" />
+              <RotateCw className="w-5 h-5 mx-auto animate-spin text-anthropic-accent" />
               <p className="cm-prose">Loading past posts...</p>
             </div>
           )}
 
           {!loading && filteredItems.length === 0 && (
             <div className="cm-empty text-center">
-              <Layers className="w-8 h-8 mx-auto mb-2.5 text-[#b0aea5] stroke-1" />
+              <Layers className="w-8 h-8 mx-auto mb-2.5 text-anthropic-cloud-medium stroke-1" />
               <p className="cm-prose font-medium">No matching posts found.</p>
               <p className="cm-muted mt-0.5">
                 {search ? 'Try adjusting your search keywords.' : 'Run Council iterations or distribution to build history.'}
@@ -154,7 +154,7 @@ export default function DistributeHistoryDrawer({
                   className="cm-subpanel block w-full text-left cursor-pointer space-y-3 group"
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <span className="font-sans text-sm font-semibold text-[#141413] truncate">
+                    <span className="font-sans text-sm font-semibold text-anthropic-slate-dark truncate">
                       {item.slug}
                     </span>
                     <div className="flex items-center gap-1.5 shrink-0">
@@ -198,7 +198,7 @@ export default function DistributeHistoryDrawer({
                       ))}
                     </div>
 
-                    <div className="flex items-center gap-1 text-[#c6613f] group-hover:translate-x-0.5 transition font-sans font-medium">
+                    <div className="flex items-center gap-1 text-anthropic-accent group-hover:translate-x-0.5 transition font-sans font-medium">
                       <span>{item.has_bundle ? 'Load Post & Derivatives' : 'Load Post'}</span>
                       <ArrowRight className="w-3 h-3" />
                     </div>

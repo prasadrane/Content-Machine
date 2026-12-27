@@ -4,7 +4,9 @@ from urllib.parse import urlsplit
 
 from content_machine.workflow.errors import WorkflowError
 from content_machine.workflow.hosted_auth import SupabaseAuthenticator
-from content_machine.workflow.hosted_configuration import HostedConfigurationError, parse_hosted_configuration
+from content_machine.workflow.hosted_configuration import (
+    HostedConfigurationError, is_open_access, parse_hosted_configuration, parse_open_configuration)
+from content_machine.workflow.open_auth import OpenSessionAuthenticator
 from content_machine.workflow.postgres_session import PostgresSession
 
 
@@ -22,7 +24,15 @@ _FAILURE_HINTS = (
 
 def configure_hosted_workflow(app, values):
     try:
-        config = parse_hosted_configuration(values)
+        if is_open_access(values):
+            import certifi
+            config = parse_open_configuration(values)
+            authenticator = OpenSessionAuthenticator(config.session_secret)
+            tls = {'sslrootcert': certifi.where()}
+        else:
+            config = parse_hosted_configuration(values)
+            authenticator = SupabaseAuthenticator(config.supabase_url)
+            tls = {}
     except HostedConfigurationError as exc:
         # Typed, value-redacted: names the failing variable, never its value.
         print(f'hosted_configuration_invalid code={exc.code} variable={exc.variable}',
@@ -30,7 +40,6 @@ def configure_hosted_workflow(app, values):
         # Keep readiness/static routes available while workspace access fails
         # closed through the existing missing-auth/storage guards.
         return
-    authenticator = SupabaseAuthenticator(config.supabase_url)
 
     def connection():
         raw = None
@@ -38,7 +47,8 @@ def configure_hosted_workflow(app, values):
             import psycopg
             raw = psycopg.connect(config.database_url, autocommit=True,
                                    connect_timeout=10, prepare_threshold=None,
-                                   options='-c search_path=public,pg_catalog -c statement_timeout=30000 -c lock_timeout=10000')
+                                   options='-c search_path=public,pg_catalog -c statement_timeout=30000 -c lock_timeout=10000',
+                                   **tls)
             return PostgresSession(raw)
         except Exception as exc:
             if raw is not None:

@@ -65,7 +65,7 @@ def test_alias_translation_per_provider():
             return "ok"
 
     cf, gem = fp.REGISTRY[0], fp.REGISTRY[1]
-    for provider, strong, fast, timeout in [(cf, CF_MODEL, CF_MODEL, 30.0),
+    for provider, strong, fast, timeout in [(cf, CF_MODEL, CF_MODEL, 45.0),
                                             (gem, "gemini-2.5-flash", "gemini-2.5-flash-lite", 25.0)]:
         alias = fp.AliasAdapter(provider, Rec())
         for given, expected in [("free-strong", strong), ("free-fast", fast), (strong, strong)]:

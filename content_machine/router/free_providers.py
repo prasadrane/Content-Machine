@@ -128,7 +128,7 @@ REGISTRY: list[FreeProvider] = [
         env_vars=("CLOUDFLARE_ACCOUNT_ID", "CLOUDFLARE_API_TOKEN"),
         native_models=frozenset({"@cf/qwen/qwen3.8-27b"}),
         aliases={STRONG: "@cf/qwen/qwen3.8-27b", FAST: "@cf/qwen/qwen3.8-27b"},
-        default_timeout_s=30.0,
+        default_timeout_s=45.0,
         guest_allowed=True,
     ),
     FreeProvider(

@@ -2,9 +2,15 @@
 
 ## Plan and ownership
 
-Preserve one theme across all six remaining pages: warm ivory surfaces, dark
-ink, restrained terracotta accents, serif page headings, and readable sans-serif
-body text. Comments is retired; do not restore its navigation or functionality.
+Preserve one theme across all pages: two hues, Anthropic's orange
+(`#d97757`) and a pastel sage, and lighter or darker shades of them. Primary actions
+use the brand orange with dark brown text (white is too faint on it), links a deeper
+orange, panels white, headings Bricolage Grotesque, body text Inter. Stages are pale then pastel
+orange (Idea, Draft & review) and pale then pastel sage (Approve, Export): orange
+while writing, sage once approved. Set `data-stage` on an element and use
+`var(--cm-stage)`; always show the stage's name too. The only other colors are
+real brand logos and the muted red for errors. `ui/src/theme.test.jsx` enforces
+the two hues, checks contrast and bans hard-coded colors in components. Comments is retired; do not restore its navigation or functionality.
 
 1. Coordinator: define shared tokens and component classes in `ui/src/index.css`,
    align Tailwind tokens, then migrate the app shell and shared entry/approval UI.
@@ -36,7 +42,7 @@ unchanged. Preserve the existing Comments-removal changes.
   consistent padding, outline and placeholder contrast. Monospace is reserved
   for identifiers, URLs, commands and raw structured data.
 - `cm-button` plus `cm-button-primary`, `cm-button-secondary`, or
-  `cm-button-quiet`: one action hierarchy. Primary actions use dark ink and ivory
+  `cm-button-quiet`: one action hierarchy. Primary actions use brand orange and dark
   text; secondary actions use a quiet outlined surface. Use `cm-icon-button`
   with an accessible name for icon-only actions. Never use color as the sole
   meaning of a control.
@@ -47,6 +53,19 @@ unchanged. Preserve the existing Comments-removal changes.
   Badge metadata may use these same color variants without the `cm-status` base.
   Topic and platform labels stay neutral; semantic colors describe outcome or
   feedback, rather than assigning unrelated colors to content categories.
+- Waiting: use `Working` for a one-line wait, `WritingPage` for waits of several
+  seconds (first load, AI work) and `SkeletonCards` for a first list load, all in
+  `components/ui/Working.jsx`. Add `cm-spin` to a refresh icon while it runs.
+  Always say in words what is happening. Endless animations must set
+  `animation: none` under reduced motion; the global rule only shortens them,
+  which makes a loop flicker. Loading art may use all four stage shades together.
+- Brand icons: `PlatformIcon` draws LinkedIn, X, YouTube and Instagram as inline
+  SVG in their real colours, taken from `--cm-brand-*` tokens in `index.css`
+  (never hex in `.jsx`). X is a black tile with a white X; Newsletter uses the
+  pastel sage. Every tile has a thin white outline so it stays visible on the
+  orange selected button. Instagram gradient ids come from `useId`, so several
+  icons can share a page. Icons stay `aria-hidden`; the visible label names them.
+- `cm-stamp`: the one celebratory moment, on an approved export.
 - `cm-empty`, `cm-dialog`, `cm-muted`, `cm-prose`: consistent empty panels,
   modal surfaces, supporting text and reading layouts.
 

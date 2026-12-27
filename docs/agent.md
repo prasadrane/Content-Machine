@@ -168,7 +168,7 @@ see the README section "Use it from Claude Desktop (MCP)". Code:
 ## Limits today
 
 - Local mode only. Hosted deployments return `503 agent_unavailable_hosted`
-  until a Postgres checkpointer is wired; checkpoints live in
+  and the UI hides the agent panel until a Postgres checkpointer is wired; checkpoints live in
   `CONTENT_MACHINE_HOME/agent_checkpoints.sqlite`.
 - The plan step is not an operation, so a retried plan calls the model again.
 - Research reads only the item's own material (source excerpts, notes,

@@ -15,7 +15,7 @@ export default function RulesLists({
         <div className="cm-panel space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="w-2 h-2 rounded-full bg-[#c6613f] animate-pulse" />
+              <span className="w-2 h-2 rounded-full bg-anthropic-accent animate-pulse" />
               <h3 className="cm-panel-title">
                 Governance Review Queue ({pendingRules.length} Pending)
               </h3>
@@ -29,7 +29,7 @@ export default function RulesLists({
             {pendingRules.map((rule) => (
               <div key={rule.id} className="cm-subpanel space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2 cm-muted">
-                  <span className="font-semibold text-[#141413]">Pending Rule #{rule.id}</span>
+                  <span className="font-semibold text-anthropic-slate-dark">Pending Rule #{rule.id}</span>
                   <span className="cm-badge">{rule.provenance_project || 'diff'}</span>
                 </div>
                 <p className="cm-prose">{rule.rule_text}</p>

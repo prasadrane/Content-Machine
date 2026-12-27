@@ -335,9 +335,13 @@ class HostedTest(ActionApiFixture, unittest.TestCase):
             delattr(app.state, "agent_checkpointer")
         self.addCleanup(AgentFixture._restore, "agent_checkpointer", previous)
         with patch("content_machine.agent.routes._hosted_deployment", return_value=True):
-            response = self.client.post(f"/api/workflow/agent/items/{item['item_id']}/runs", json={})
-        self.assertEqual(response.status_code, 503)
-        self.assertEqual(response.json()["code"], "agent_unavailable_hosted")
+            path = f"/api/workflow/agent/items/{item['item_id']}/runs"
+            # Hosted storage has no agent tables, so neither call may touch them.
+            with patch("content_machine.agent.storage.migrate_agent", side_effect=AssertionError):
+                responses = [self.client.post(path, json={}), self.client.get(path)]
+        for response in responses:
+            self.assertEqual(response.status_code, 503)
+            self.assertEqual(response.json()["code"], "agent_unavailable_hosted")
 
 
 class AdapterGuidanceTest(unittest.TestCase):

@@ -21,7 +21,7 @@ export default function HistoryTimeline({
             className="cm-subpanel flex flex-wrap items-center justify-between gap-3"
           >
             <div className="flex flex-wrap items-center gap-2">
-              <span className="font-sans font-semibold text-[#141413]">Iter {item.iteration}</span>
+              <span className="font-sans font-semibold text-anthropic-slate-dark">Iter {item.iteration}</span>
               <span className={`cm-badge ${item.score >= 8.0 ? 'cm-status-success' : 'cm-status-warning'}`}>
                 {item.score.toFixed(3)}
               </span>

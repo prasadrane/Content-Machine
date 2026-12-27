@@ -13,6 +13,7 @@ from content_machine.workflow import items
 from content_machine.workflow.errors import WorkflowError
 from content_machine.workflow.persistence import atomic_write
 from content_machine.workflow.schemas import ItemCreate, ItemPatch, Principal, utc_timestamp
+from content_machine.workflow.starter_workspace import seed_starter_workspace
 
 
 GUEST_MIGRATION_STATEMENTS = (
@@ -66,6 +67,7 @@ def bootstrap_guest(conn: sqlite3.Connection, proof, verifier) -> dict:
     """Seed each verified guest once, leaving later edits and examples intact."""
     principal = _verified(proof, verifier, anonymous=True)
     with atomic_write(conn):
+        seed_starter_workspace(conn, principal)
         existing = {row['example_key'] for row in conn.execute(
             'SELECT example_key FROM workflow_guest_examples WHERE owner_id=?', (principal.owner_id,)
         ).fetchall()}

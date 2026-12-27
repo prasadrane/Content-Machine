@@ -130,6 +130,23 @@ class FreeProviderExecutionTest(unittest.TestCase):
         self.assertTrue(0 < self.seen[0][1]['timeout_s'] <= 25.0)
         self.assertRegex(call['reservation_key'], r'^.+:\d{9,11}:[0-9a-f]{32}$')
 
+    def test_only_the_reasoning_model_is_asked_for_low_effort(self):
+        # Its default effort overruns the hosted time limit; Gemini has no such option.
+        self.router(self.execution()).complete([ALIAS], 'Fixture')
+        self.router(self.execution(), cloudflare=False).complete([ALIAS], 'Fixture')
+        sent = {label: kwargs.get('reasoning_effort') for label, kwargs in self.seen}
+        self.assertEqual(sorted(sent.values(), key=str), [None, 'low'])
+        self.assertIsNone(sent['gem'])
+
+    def test_first_provider_gets_more_time_only_when_there_is_no_backup(self):
+        limits = []
+        for key in ('', 'fixture'):
+            with patch.dict('os.environ', {'GEMINI_API_KEY': key}):
+                self.router(self.execution()).complete([ALIAS], 'Fixture')
+            limits.append(self.seen[-1][1]['timeout_s'])
+        self.assertTrue(40 < limits[0] <= 45)
+        self.assertEqual(limits[1], 30.0)
+
     def test_cloudflare_exhaustion_falls_through_to_gemini_without_poisoning_failure(self):
         with patch.dict('os.environ', {'CONTENT_MACHINE_GUEST_AI_DAILY_MILLINEURONS': '1000000'}):
             self.assertEqual(self.router(self.execution()).complete([ALIAS], 'Fixture'), 'cf')

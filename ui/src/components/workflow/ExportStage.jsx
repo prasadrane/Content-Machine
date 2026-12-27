@@ -67,7 +67,10 @@ export default function ExportStage({ flow }) {
     <button className="cm-button cm-button-primary" disabled={flow.busy} onClick={flow.loadExport}>Load approved version</button>
   </div>
   return <section className="cm-panel space-y-5">
-    <h2 className="cm-panel-title">Ready to copy or download</h2>
+    <div className="flex flex-wrap items-center justify-between gap-3">
+      <h2 className="cm-panel-title">Ready to copy or download</h2>
+      <span className="cm-stamp" data-stage="approve">Approved</span>
+    </div>
     <p className="cm-muted">Approved version <span className="break-all">{output.version_id}</span>. Publish it yourself when you are ready.</p>
     {error && <p role="alert" className="cm-status cm-status-error">{error}</p>}
     {notice && <p role="status" className="cm-status cm-status-success">{notice}</p>}

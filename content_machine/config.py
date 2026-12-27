@@ -8,15 +8,30 @@ them at construction time.
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 
-try:
-    from dotenv import load_dotenv
-    load_dotenv()
-except ImportError:
-    pass
-
 from pydantic import BaseModel, Field
+
+SKIP_DOTENV_ENV = "CONTENT_MACHINE_SKIP_DOTENV"
+
+
+def load_local_env() -> bool:
+    """Load the nearest .env into os.environ (existing values win); True if it held any.
+
+    CONTENT_MACHINE_SKIP_DOTENV=1 turns this off. tests/conftest.py sets it so
+    a developer's .env can't change routing or reach a real provider.
+    """
+    if os.environ.get(SKIP_DOTENV_ENV) == "1":
+        return False
+    try:
+        from dotenv import load_dotenv
+    except ImportError:
+        return False
+    return load_dotenv()
+
+
+load_local_env()
 
 
 DEFAULT_CONFIG_PATH = Path(__file__).resolve().parent.parent / "config.json"

@@ -39,6 +39,17 @@ class HostedConfiguration:
                 'live_database_verified': False, 'hosted_storage_enabled': False}
 
 
+@dataclass(frozen=True)
+class OpenConfiguration:
+    """No-login deployment: anonymous signed sessions and a plain PostgreSQL."""
+    database_url: str = field(repr=False)
+    session_secret: str = field(repr=False)
+
+
+def is_open_access(values: Mapping[str, str]) -> bool:
+    return str(values.get('CONTENT_MACHINE_ACCESS_MODE') or '').strip().lower() == 'open'
+
+
 def _fail(code, variable):
     raise HostedConfigurationError(code, variable) from None
 
@@ -80,8 +91,7 @@ def _origin(value):
     return value.rstrip('/')
 
 
-def _database_url(value):
-    variable = 'CONTENT_MACHINE_DATABASE_URL'
+def _database_url(value, variable='CONTENT_MACHINE_DATABASE_URL'):
     code = 'hosted_database_url_invalid'
     if not _clean_text(value) or '\\' in value or re.search(r'%(?![0-9A-Fa-f]{2})', value):
         _fail(code, variable)
@@ -129,3 +139,28 @@ def parse_hosted_configuration(values: Mapping[str, str]) -> HostedConfiguration
     except (ValueError, TypeError):
         _fail('hosted_database_mode_invalid', 'CONTENT_MACHINE_DATABASE_MODE')
     return HostedConfiguration(origin, mode, _database_url(database))
+
+
+def parse_open_configuration(values: Mapping[str, str]) -> OpenConfiguration:
+    """Validate no-login settings: a signing secret and Neon's direct URL.
+
+    ``DATABASE_URL_UNPOOLED`` is the name Vercel's Neon integration provides.
+    Its ``sslmode=require`` is upgraded to ``verify-full``; the pooled address
+    is refused because it rejects the startup options the app relies on.
+    """
+    secret = _required(values, 'CONTENT_MACHINE_SESSION_SECRET')
+    if not _clean_text(secret) or len(secret) < 32:
+        _fail('open_session_secret_invalid', 'CONTENT_MACHINE_SESSION_SECRET')
+    variable = 'DATABASE_URL_UNPOOLED'
+    code = 'hosted_database_url_invalid'
+    value = _required(values, variable)
+    try:
+        parts = urlsplit(value)
+        options = dict(parse_qsl(parts.query, keep_blank_values=True))
+        pooled = (parts.hostname or '').split('.')[0].endswith('-pooler')
+    except (ValueError, TypeError, AttributeError):
+        _fail(code, variable)
+    if pooled or not set(options) <= {'sslmode', 'channel_binding'}:
+        _fail(code, variable)
+    url = parts._replace(query='sslmode=verify-full').geturl()
+    return OpenConfiguration(_database_url(url, variable), secret)

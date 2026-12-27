@@ -95,7 +95,7 @@ export default function DistributeTab(props) {
             onClick={() => setShowHistoryDrawer(true)}
             className="cm-button cm-button-secondary inline-flex items-center gap-2"
           >
-            <History className="w-3.5 h-3.5 text-[#c6613f]" />
+            <History className="w-3.5 h-3.5 text-anthropic-accent" />
             <span>History ({historyItems.length})</span>
           </button>
 
@@ -104,7 +104,7 @@ export default function DistributeTab(props) {
             onClick={() => setShowConfigModal(true)}
             className="cm-button cm-button-secondary inline-flex items-center gap-2"
           >
-            <Sliders className="w-3.5 h-3.5 text-[#c6613f]" />
+            <Sliders className="w-3.5 h-3.5 text-anthropic-accent" />
             <span>Platforms ({activeFormatKeys.length}/5)</span>
           </button>
         </div>

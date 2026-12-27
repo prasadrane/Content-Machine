@@ -9,18 +9,21 @@ export default {
     extend: {
       colors: {
         anthropic: {
-          'ivory-light': '#faf9f5',
-          'ivory-medium': '#f0eee6',
-          'slate-dark': '#141413',
-          'cloud-medium': '#b0aea5',
-          'cloud-dark': '#68675f',
-          'oat': '#e3dacc',
-          'accent': '#c6613f',
-          'clay': '#d97757',
+          'ivory-light': '#ffffff',
+          'ivory-medium': '#fdf8f5',
+          'slate-dark': '#3a241b',
+          'cloud-medium': '#a07f70',
+          'cloud-dark': '#70574c',
+          'oat': '#edd9cf',
+          'accent': '#9c4526',
+          'clay': '#7d351b',
         },
+        // Older pages use these names for success and caution: keep them on the two hues.
+        emerald: { 100: '#d5e6db', 300: '#b1cfbc', 500: '#3f6b51', 600: '#3f6b51', 800: '#2f523d' },
+        amber: { 600: '#9c4526' },
       },
       fontFamily: {
-        serif: ['Newsreader', 'Anthropic Serif', 'Georgia', 'serif'],
+        serif: ['Bricolage Grotesque', 'Inter', 'system-ui', 'sans-serif'] /* display face for titles */,
         sans: ['Inter', 'Anthropic Sans', 'system-ui', '-apple-system', 'sans-serif'],
         mono: ['JetBrains Mono', 'Anthropic Mono', 'Menlo', 'monospace'],
       },
@@ -32,8 +35,8 @@ export default {
         'round': '9999px',
       },
       boxShadow: {
-        'anthropic': '0px 2px 4px rgba(20, 20, 19, 0.04)',
-        'anthropic-hover': '0 6px 20px -4px rgba(20, 20, 19, 0.08)',
+        'anthropic': '0px 2px 4px rgba(58, 36, 27, 0.06)',
+        'anthropic-hover': '0 6px 20px -4px rgba(58, 36, 27, 0.12)',
       },
     },
   },

@@ -97,8 +97,9 @@ def create_run(item_id: str, payload: RunCreate, request: Request,
 
 
 @router.get("/items/{item_id}/runs")
-def list_item_runs(item_id: str, principal: Principal = Depends(resolve_principal),
+def list_item_runs(item_id: str, request: Request, principal: Principal = Depends(resolve_principal),
                    conn: sqlite3.Connection = Depends(get_workflow_connection)):
+    _checkpointer(request)  # 503 on hosted storage, which has no agent tables
     get_item(conn, principal, item_id)
     return {"runs": storage.list_runs(conn, principal, item_id)}
 

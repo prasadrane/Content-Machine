@@ -11,7 +11,7 @@ export default function InvariantsDisplay({ invariants }) {
     <div className="cm-panel space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2">
-          <ShieldCheck className="w-4 h-4 text-[#c6613f]" />
+          <ShieldCheck className="w-4 h-4 text-anthropic-accent" />
           <h3 className="cm-panel-title">
             Non-Negotiable Voice Invariants
           </h3>

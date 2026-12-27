@@ -24,11 +24,14 @@ from content_machine.connectors.base import ConnectorItem, ConnectorResult
 # ---------------------------------------------------------------------------
 
 def _score(composite: float = 8.5, generic: bool = False) -> IdeaScore:
+    # The scorer recomputes the composite from the dimensions (weights sum to 1),
+    # so set every dimension to the target so the recomputed value equals it.
+    dim = min(10.0, max(0.0, composite + (0.5 if generic else 0.0)))
     return IdeaScore(
-        pov=8.0,
-        lived_experience=8.0,
-        specificity=8.0,
-        counter_intuitive=7.0,
+        pov=dim,
+        lived_experience=dim,
+        specificity=dim,
+        counter_intuitive=dim,
         generic_penalty_applied=generic,
         composite=composite,
         rationale="test rationale",
@@ -566,6 +569,62 @@ class TestProgressEvents(unittest.TestCase):
         yielded = list(orch.iter_run(progress_cb=events.append))
         self.assertEqual(len(yielded), 1)
         self.assertTrue(any(e["event"] == "score_progress" for e in events))
+
+class TestScorerRobustness(unittest.TestCase):
+    def _scorer(self, n=3):
+        from content_machine.oracle.scorer import IdeaScorer
+        return IdeaScorer(router=MagicMock(), scanner_model="m", n_samples=n)
+
+    def test_negative_model_composite_is_accepted_and_recomputed(self):
+        raw = IdeaScore(pov=0, lived_experience=0, specificity=0, counter_intuitive=0,
+                        generic_penalty_applied=True, composite=-0.5, rationale="r")
+        good = IdeaScore(pov=10, lived_experience=10, specificity=10, counter_intuitive=10,
+                         generic_penalty_applied=False, composite=10.8, rationale="r")
+        scorer = self._scorer(n=1)
+        scorer.router.complete.return_value = raw
+        res = scorer.score_item(_make_item())
+        self.assertEqual(res.median_composite, 0.0)  # clamped, not -0.5
+        scorer.router.complete.return_value = good
+        res = scorer.score_item(_make_item())
+        self.assertEqual(res.median_composite, 10.0)  # not trusting 10.8
+
+    def test_recompute_uses_prompt_formula(self):
+        from content_machine.oracle.scorer import recompute_composite
+        s = IdeaScore(pov=8, lived_experience=6, specificity=4, counter_intuitive=2,
+                      generic_penalty_applied=True, composite=1, rationale="r")
+        self.assertAlmostEqual(recompute_composite(s), 8*.3 + 6*.3 + 4*.25 + 2*.15 - .5)
+
+    def test_partial_sample_failure_still_scores(self):
+        scorer = self._scorer(n=3)
+        scorer.router.complete.side_effect = [_score(8.5), RuntimeError("boom"), _score(8.5)]
+        res = scorer.score_item(_make_item())
+        self.assertEqual(len(res.samples), 2)
+        self.assertEqual(res.verdict, "pass")
+
+    def test_all_samples_failing_raises(self):
+        scorer = self._scorer(n=2)
+        scorer.router.complete.side_effect = RuntimeError("boom")
+        with self.assertRaises(RuntimeError):
+            scorer.score_item(_make_item())
+
+    def test_one_failing_item_does_not_abort_scan(self):
+        from content_machine.oracle.oracle import OracleOrchestrator
+        items = [_make_item("a", 0), _make_item("b", 1), _make_item("c", 2)]
+        connector = MagicMock()
+        connector.fetch.return_value = ConnectorResult(source="rss", items=items)
+        scorer = MagicMock()
+        ok = lambda it: __import__("content_machine.oracle.scorer", fromlist=["ScoredIdea"]).ScoredIdea(
+            item=it, samples=[_score(9.0)], median_composite=9.0, verdict="pass")
+        def score_item(it):
+            if it.title == "b":
+                raise RuntimeError("scorer exploded")
+            return ok(it)
+        scorer.score_item.side_effect = score_item
+        events = []
+        orch = OracleOrchestrator(connectors=[connector], scorer=scorer)
+        out = [s.item.title for s, _ in orch.iter_run(progress_cb=events.append)]
+        self.assertEqual(out, ["a", "c"])
+        self.assertTrue(any(e.get("status") == "error" for e in events))
 
 
 if __name__ == "__main__":

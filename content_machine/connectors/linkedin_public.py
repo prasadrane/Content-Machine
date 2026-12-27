@@ -6,6 +6,7 @@ import html
 import logging
 import re
 from datetime import datetime, timezone
+from urllib.parse import urlparse
 
 from content_machine.connectors.base import BaseConnector, ConnectorItem, ConnectorResult
 
@@ -21,9 +22,16 @@ def _clean_text(raw: str) -> str:
 
 
 def normalize_linkedin_target(target: str) -> str:
-    """Normalise any username, company slug, or URL into a direct LinkedIn activity URL."""
+    """Normalise a username, company slug, or linkedin.com URL into a LinkedIn activity URL.
+
+    Raises ValueError for full URLs whose host is not linkedin.com / www.linkedin.com.
+    """
     t = target.strip()
     if t.startswith("http://") or t.startswith("https://"):
+        # Only LinkedIn hosts: the URL is opened in headless Chromium.
+        host = (urlparse(t).hostname or "").lower()
+        if host not in ("linkedin.com", "www.linkedin.com"):
+            raise ValueError(f"Not a LinkedIn URL: {target!r}")
         # Strip trailing slashes
         clean_url = t.rstrip("/")
         if "/company/" in clean_url:

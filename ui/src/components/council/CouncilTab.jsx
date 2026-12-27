@@ -53,12 +53,12 @@ export default function CouncilTab({ draft, setDraft, spikeId, setSpikeId, onApp
                   </span>
                 )}
               </div>
-              <div className="text-2xl font-serif font-semibold text-[#141413] mt-0.5">
+              <div className="text-2xl font-serif font-semibold text-anthropic-slate-dark mt-0.5">
                 {best.score.toFixed(3)}
                 <span className="cm-muted ml-2">/ 10.0</span>
               </div>
               <p className="cm-muted mt-0.5">
-                Highest scoring version recorded for <span className="font-sans text-[#141413] font-medium">{spikeId}</span>.
+                Highest scoring version recorded for <span className="font-sans text-anthropic-slate-dark font-medium">{spikeId}</span>.
               </p>
             </div>
           </div>
@@ -70,7 +70,7 @@ export default function CouncilTab({ draft, setDraft, spikeId, setSpikeId, onApp
                 onClick={() => compareReplacement(best.draft)}
                 className="cm-button cm-button-secondary flex items-center gap-1.5"
               >
-                <RotateCw className="w-3.5 h-3.5 text-[#87867f]" />
+                <RotateCw className="w-3.5 h-3.5 text-anthropic-cloud-dark" />
                 <span>Load Peak Draft</span>
               </button>
             )}
@@ -82,9 +82,9 @@ export default function CouncilTab({ draft, setDraft, spikeId, setSpikeId, onApp
                 className="cm-button cm-button-secondary flex items-center gap-1.5"
               >
                 {humanizing ? (
-                  <RotateCw className="w-3.5 h-3.5 animate-spin text-[#c6613f]" />
+                  <RotateCw className="w-3.5 h-3.5 animate-spin text-anthropic-accent" />
                 ) : (
-                  <Sparkles className="w-3.5 h-3.5 text-[#c6613f]" />
+                  <Sparkles className="w-3.5 h-3.5 text-anthropic-accent" />
                 )}
                 <span>{humanizing ? 'Humanizing...' : 'Humanize Peak Draft'}</span>
               </button>
@@ -180,7 +180,7 @@ export default function CouncilTab({ draft, setDraft, spikeId, setSpikeId, onApp
 
           {!result && !loading && (
             <div className="cm-empty text-center">
-              <Users className="w-8 h-8 mx-auto mb-3 stroke-1 text-[#b0aea5]" />
+              <Users className="w-8 h-8 mx-auto mb-3 stroke-1 text-anthropic-cloud-medium" />
               <p className="cm-prose font-medium">No active evaluation.</p>
               <p className="cm-muted mt-1">Submit your draft or load a historical peak iteration to view the multi-judge evaluation.</p>
             </div>
@@ -188,7 +188,7 @@ export default function CouncilTab({ draft, setDraft, spikeId, setSpikeId, onApp
 
           {loading && (
             <div className="cm-subpanel text-center space-y-3">
-              <RotateCw className="w-6 h-6 mx-auto animate-spin text-[#c6613f]" />
+              <RotateCw className="w-6 h-6 mx-auto animate-spin text-anthropic-accent" />
               <p role="status" className="cm-prose font-medium">Reviewing the submitted draft...</p>
               <p className="cm-muted">You can keep editing. The review will remain linked to the submitted version.</p>
             </div>

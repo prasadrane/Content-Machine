@@ -1,8 +1,23 @@
 # Editorial workspace behavior
 
+Future redesign: [creator workflow product plan](ui-workflow-plan.md). That
+proposal replaces the earlier demo-led UX direction for future work; the behavior
+and validation documented below describe the existing implementation.
+
 The UI keeps the existing editorial visual identity and offers direct entry to
 signal discovery, draft review, and channel adaptation. The optional read-only
 sample never grants approval to the operator's working text.
+
+## Starter workspace
+
+A new guest starts with a sample author (John Doe), five public feeds, active
+writing preferences, two lessons with a visible history, and two suggestions to
+accept or dismiss. The content lives in `workflow/starter_workspace.py`. It is
+added once, only when the guest has no profile, sources or preferences, so later
+edits are never overwritten. Seeded rules are labelled "Starter example".
+
+The sample profile and active rules reach AI prompts. Keep the profile free of
+employers, results, figures and events, so drafts cannot repeat invented claims.
 
 ## Session continuity
 

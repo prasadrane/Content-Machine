@@ -10,8 +10,12 @@ from __future__ import annotations
 
 import re
 
+# Prefix forms: versioned names such as "qwen3.8-max" or "gemini-2.5-flash" have
+# no word boundary after the family name. Bare English words (opus, haiku,
+# sonnet) are deliberately NOT matched; only "claude-<tier>" forms are.
 MODEL_TOKENS = re.compile(
-    r"\b(qwen|claude|chatgpt|gpt-?\d[\w.-]*|gemini|llama|mistral|deepseek|anthropic|openai)\b",
+    r"\b(?:qwen[\w.-]*|claude(?:-[\w.-]+)?|chatgpt|gpt-?\d[\w.-]*|gemini[\w.-]*"
+    r"|llama[\w.-]*|mistral[\w.-]*|deepseek[\w.-]*|anthropic|openai)\b",
     re.IGNORECASE,
 )
 GENERATED_HEADER = re.compile(

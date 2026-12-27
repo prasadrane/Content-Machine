@@ -15,13 +15,13 @@ export default function PlatformConfigModal({
   if (!show) return null
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#141413]/60 backdrop-blur-sm animate-fadeIn">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-anthropic-slate-dark/60 backdrop-blur-sm animate-fadeIn">
       <div ref={dialogRef} role="dialog" aria-modal="true" aria-label="Platform Distribution Formats" className="cm-dialog w-full max-w-lg space-y-0">
         {/* Modal Header */}
         <div className="cm-page-header p-5">
           <div>
             <h3 className="cm-panel-title flex items-center gap-2">
-              <Sliders className="w-4 h-4 text-[#c6613f]" />
+              <Sliders className="w-4 h-4 text-anthropic-accent" />
               <span>Platform Distribution Formats</span>
             </h3>
             <p className="cm-muted mt-0.5">
@@ -82,7 +82,7 @@ export default function PlatformConfigModal({
             >
               Select All
             </button>
-            <span className="text-[#b0aea5]">•</span>
+            <span className="text-anthropic-cloud-medium">•</span>
             <button
               type="button"
               onClick={onResetDefaults}
