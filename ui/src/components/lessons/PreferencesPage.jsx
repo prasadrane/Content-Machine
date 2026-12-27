@@ -13,6 +13,7 @@ function newRequestId() {
 const originLabel = {
   manual: 'Added by you', item: 'Suggested from saved content', legacy: 'Imported local lesson',
 }
+const originOf = preference => preference.origin_ref === 'starter' ? 'Starter example' : originLabel[preference.origin]
 const statusLabel = { active: 'Active', pending: 'Pending suggestion', stopped: 'Stopped', rejected: 'Dismissed' }
 
 export default function PreferencesPage() {
@@ -130,7 +131,7 @@ export default function PreferencesPage() {
   const past = preferences?.filter(entry => ['stopped', 'rejected'].includes(entry.status)) || []
   const card = preference => <article key={preference.preference_id} className="cm-subpanel space-y-3">
     <p className="cm-prose whitespace-pre-wrap">{preference.text}</p>
-    <p className="cm-muted"><span>{statusLabel[preference.status]}</span> · <span>{originLabel[preference.origin]}</span></p>
+    <p className="cm-muted"><span>{statusLabel[preference.status]}</span> · <span>{originOf(preference)}</span></p>
     {preference.status === 'pending' && preference.conflict_preference_id &&
       <p className="cm-status cm-status-warning">This suggestion overlapped with an active preference when it was created.</p>}
     <div className="cm-page-actions">
