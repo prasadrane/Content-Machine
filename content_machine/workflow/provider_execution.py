@@ -207,6 +207,9 @@ class ProviderExecution:
                     raise ProviderError('AI time budget exhausted before dispatch')
                 kwargs = dict(kwargs)
                 kwargs['timeout_s'] = min(provider.default_timeout_s, remaining - _RESERVE_MARGIN_S)
+                if provider.protocol == 'cloudflare_workers_ai':
+                    # A reasoning model: at its default effort it overruns the time limit.
+                    kwargs.setdefault('reasoning_effort', 'low')
                 tokens = kwargs.get('max_tokens', MAX_OUTPUT_TOKENS)
                 if type(tokens) is not int or tokens <= 0:
                     raise WorkflowError(422, 'guest_input_unsupported', 'A valid bounded output size is required.')

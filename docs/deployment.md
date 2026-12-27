@@ -99,6 +99,8 @@ Set the server and UI modes together. AI needs `CLOUDFLARE_ACCOUNT_ID` + `CLOUDF
 - Each browser gets a private workspace. Its token lives in `localStorage`, so clearing site data or changing device starts a new workspace.
 - Tokens last one year. Changing `CONTENT_MACHINE_SESSION_SECRET` makes every existing workspace unreachable.
 - AI is limited by the shared daily pools (`CONTENT_MACHINE_GUEST_AI_*` in `workflow/provider_execution.py`). The per-visitor share is a courtesy limit: a new session resets it, the shared pool does not.
+- With only Cloudflare configured, the default pool covers about 7 AI requests a day for all visitors together (9,000,000 divided by 1,200,000 reserved per call). Adding `GEMINI_API_KEY` adds up to 100 a day as a fallback.
+- Set `CONTENT_MACHINE_WORKFLOW_DISCOVERY_RSS=1`, or "Find ideas" stays unavailable and the starter feeds do nothing.
 - `api/rate_limit.py` allows 10 POST requests per address per minute, per server instance.
 
 ### Set up Neon
