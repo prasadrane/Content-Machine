@@ -74,6 +74,8 @@ class CloudflareWorkersAI:
             if not isinstance(effort, str) or effort not in ('low', 'medium', 'xhigh'):
                 raise ValueError('Unsupported Cloudflare reasoning effort')
             payload['reasoning_effort'] = effort
+        if kwargs.get('thinking') is False:
+            payload['chat_template_kwargs'] = {'enable_thinking': False}
         if schema:
             payload['response_format'] = {'type': 'json_object'}
         if len(json.dumps(payload, ensure_ascii=False).encode('utf-8')) > MAX_INPUT_BYTES:

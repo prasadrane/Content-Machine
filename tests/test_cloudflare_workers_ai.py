@@ -40,10 +40,13 @@ class CloudflareWorkersAITest(unittest.TestCase):
         self.assertEqual(seen[-1]['reasoning_effort'], 'low')
         adapter.complete(MODEL, 'Write', reasoning_effort='xhigh')
         self.assertEqual(seen[-1]['reasoning_effort'], 'xhigh')
+        self.assertNotIn('chat_template_kwargs', seen[-1])
         for invalid in ('off', 'high', '', 0, {}, True):
             with self.subTest(invalid=invalid), self.assertRaises(ValueError):
                 adapter.complete(MODEL, 'Write', reasoning_effort=invalid)
         self.assertEqual(len(seen), 3)
+        adapter.complete(MODEL, 'Write', thinking=False)
+        self.assertEqual(seen[-1]['chat_template_kwargs'], {'enable_thinking': False})
 
     def adapter(self, handler, timeout=1):
         return CloudflareWorkersAI(ACCOUNT, TOKEN, timeout_s=timeout, transport=httpx.MockTransport(handler))

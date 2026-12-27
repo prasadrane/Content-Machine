@@ -21,7 +21,7 @@ Providers are tried in registry order; any provider or model failure falls throu
 
 | Provider | Credential variables | Pool | Unit | Timeout |
 | --- | --- | --- | --- | --- |
-| `cloudflare_workers_ai` | `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN` | `cloudflare-guest` | millineurons | 30 s |
+| `cloudflare_workers_ai` | `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN` | `cloudflare-guest` | millineurons | 45 s, or 30 s when Gemini is also configured |
 | `gemini` | `GEMINI_API_KEY` | `gemini-guest` | requests | 25 s |
 
 ### Quota metering

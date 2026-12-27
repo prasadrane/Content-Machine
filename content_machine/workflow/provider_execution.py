@@ -14,7 +14,7 @@ import time
 import uuid
 
 from content_machine.router.base import ProviderError, ProviderRejected, Route
-from content_machine.router.free_providers import provider_for
+from content_machine.router.free_providers import REGISTRY, provider_for
 from content_machine.workflow import provider_budget as budget
 from content_machine.workflow.errors import WorkflowError
 from content_machine.workflow.guests import VerifiedGuestSession
@@ -34,6 +34,8 @@ LEASE_S = 120
 # many seconds of ProviderExecution creation, leaving room for the host limit.
 OVERALL_DEADLINE_S = 50.0
 MIN_ATTEMPT_S = 5.0
+# With a second provider configured, stop the first one early enough to try it.
+FALLBACK_ATTEMPT_S = 30.0
 _RESERVE_MARGIN_S = 3.0
 # Budget error code -> informativeness rank (higher is surfaced first).
 _BUDGET_CODES = {'guest_budget_exhausted': 4, 'guest_budget_subject_exhausted': 3,
@@ -48,6 +50,11 @@ def _read_policy():
         values[name] = default if raw is None else int(raw)
     return values
 
+
+def _has_backup(provider):
+    """Whether another provider approved for hosted use has its credentials set."""
+    return any(other.guest_allowed and other.name != provider.name
+               and all((os.environ.get(name) or '').strip() for name in other.env_vars) for other in REGISTRY)
 
 class ProviderExecution:
     def __init__(self, *, metered=None, subject_id, operation_id, connection_factory=None, guest=None):
@@ -206,10 +213,12 @@ class ProviderExecution:
                 if remaining < MIN_ATTEMPT_S:
                     raise ProviderError('AI time budget exhausted before dispatch')
                 kwargs = dict(kwargs)
-                kwargs['timeout_s'] = min(provider.default_timeout_s, remaining - _RESERVE_MARGIN_S)
+                limit = min(provider.default_timeout_s, FALLBACK_ATTEMPT_S) if _has_backup(provider) else provider.default_timeout_s
+                kwargs['timeout_s'] = min(limit, remaining - _RESERVE_MARGIN_S)
                 if provider.protocol == 'cloudflare_workers_ai':
-                    # A reasoning model: at its default effort it overruns the time limit.
+                    # A reasoning model: thinking overruns the time limit and the output cap.
                     kwargs.setdefault('reasoning_effort', 'low')
+                    kwargs.setdefault('thinking', False)
                 tokens = kwargs.get('max_tokens', MAX_OUTPUT_TOKENS)
                 if type(tokens) is not int or tokens <= 0:
                     raise WorkflowError(422, 'guest_input_unsupported', 'A valid bounded output size is required.')
