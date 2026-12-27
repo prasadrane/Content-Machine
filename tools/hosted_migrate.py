@@ -3,7 +3,9 @@
 Configure SUPABASE_URL, CONTENT_MACHINE_DATABASE_MODE and
 CONTENT_MACHINE_DATABASE_URL in the operator environment (verified TLS only).
 Run ``check`` first; ``apply --backup ABSOLUTE_NEW_PRIVATE.json`` installs only
-into an empty public application schema. No dotenv discovery or credential log.
+into an empty public application schema. For Neon (open access) set
+CONTENT_MACHINE_ACCESS_MODE=open, CONTENT_MACHINE_SESSION_SECRET and
+DATABASE_URL_UNPOOLED instead; ``apply`` then installs the Neon prelude first. No dotenv discovery or credential log.
 """
 import argparse
 import csv
@@ -18,10 +20,12 @@ import sys
 ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
-from content_machine.workflow.hosted_configuration import parse_hosted_configuration
+from content_machine.workflow.hosted_configuration import (
+    is_open_access, parse_hosted_configuration, parse_open_configuration)
 
 MIGRATION_ID = '202611060001_workflow_foundation'
 SQL_PATH = ROOT / 'supabase/migrations' / (MIGRATION_ID + '.sql')
+NEON_PRELUDE_PATH = ROOT / 'supabase/neon/prelude.sql'
 LEDGER = 'content_machine_schema_migrations'
 INVENTORY = """WITH target AS (SELECT oid FROM pg_catalog.pg_namespace WHERE nspname=%s)
 SELECT 'relation',c.relname,c.relkind::text FROM pg_catalog.pg_class c,target n
@@ -116,6 +120,16 @@ def _private_file(path, payload):
         os.fsync(target.fileno())
 
 
+def prepare_neon(conn):
+    """Supply the Supabase roles and auth.uid() the migration references."""
+    # Tables force row security, so the app's own role must be exempt from it.
+    row = conn.execute('SELECT rolbypassrls OR rolsuper FROM pg_catalog.pg_roles'
+                       ' WHERE rolname = current_user').fetchone()
+    if not row or row[0] is not True:
+        raise MigrationError('role_cannot_bypass_rls')
+    conn.execute(NEON_PRELUDE_PATH.read_text(encoding='utf-8'))
+
+
 def run(conn, *, apply=False, backup=None, schema='public'):
     """Run against an idle raw psycopg connection; generated schemas are test-only.
 
@@ -179,9 +193,16 @@ def main(argv=None):
     try:
         if args.mode == 'apply' and args.backup is None:
             raise MigrationError('backup_required')
-        config = parse_hosted_configuration(os.environ)
         import psycopg
-        with psycopg.connect(config.database_url, autocommit=True, connect_timeout=10) as conn:
+        neon = is_open_access(os.environ)
+        if neon:
+            import certifi
+            config, tls = parse_open_configuration(os.environ), {'sslrootcert': certifi.where()}
+        else:
+            config, tls = parse_hosted_configuration(os.environ), {}
+        with psycopg.connect(config.database_url, autocommit=True, connect_timeout=10, **tls) as conn:
+            if neon and args.mode == 'apply':
+                prepare_neon(conn)
             record.update(run(conn, apply=args.mode == 'apply', backup=args.backup))
         record['success'] = True
     except Exception as exc:

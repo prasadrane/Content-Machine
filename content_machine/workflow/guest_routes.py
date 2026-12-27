@@ -6,7 +6,7 @@ authenticator and explicit durable connection factory.
 """
 import sqlite3
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends, Request, Response
 from pydantic import BaseModel, ConfigDict
 
 from content_machine.workflow.access import resolve_principal
@@ -38,6 +38,24 @@ def verified_guest(request: Request, principal: Principal = Depends(resolve_prin
             or principal.mode.value != 'hosted_verified'
             or session.principal.owner_id != principal.owner_id):
         raise WorkflowError(401, 'unauthenticated', 'A verified anonymous session is required.')
+    return session
+
+
+@router.post('/session')
+def open_session(request: Request, response: Response) -> dict:
+    """Start or renew an anonymous workspace session; open deployments only."""
+    issue = getattr(getattr(request.app.state, 'workflow_authenticator', None), 'issue_session', None)
+    if not callable(issue):
+        raise WorkflowError(503, 'open_access_unavailable', 'Open access is not configured.')
+    header = request.headers.get('Authorization')
+    if header is None:
+        session = issue()
+    else:
+        parts = header.split()
+        session = issue(parts[1]) if len(parts) == 2 and parts[0].lower() == 'bearer' else None
+    if session is None:
+        raise WorkflowError(401, 'unauthenticated', 'This workspace session is no longer valid.')
+    response.headers['Cache-Control'] = 'no-store'
     return session
 
 

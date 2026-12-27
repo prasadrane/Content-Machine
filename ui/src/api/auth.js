@@ -2,10 +2,12 @@ import { createClient as sdkCreateClient } from '@supabase/supabase-js'
 
 export { resolveWorkspaceMode } from './workspaceMode'
 import { resolveWorkspaceMode } from './workspaceMode'
+import { createOpenSession } from './openSession'
 
 export function createAuthService({ mode = resolveWorkspaceMode(), url = import.meta.env.VITE_SUPABASE_URL,
   anonKey = import.meta.env.VITE_SUPABASE_ANON_KEY, createClient = sdkCreateClient } = {}) {
   if (mode === 'local') return { mode, getAccessToken: async () => null, refreshSession: async () => null }
+  if (mode === 'open') return createOpenSession()
   if (mode !== 'hosted' || !url || !anonKey) throw new Error('Hosted workspace configuration is missing.')
   const { auth } = createClient(url, anonKey, { auth: { flowType: 'pkce', persistSession: true, autoRefreshToken: true, detectSessionInUrl: true } })
   const checked = async promise => {

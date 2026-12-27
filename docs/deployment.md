@@ -3,9 +3,9 @@
 Content Machine ships in two distinct deployment models:
 
 - **A — Local self-hosted**: the FastAPI backend (which also serves the built UI) on your own machine, backed by durable state in `~/.content_machine` and your own model relay credentials.
-- **B — Vercel public demo**: a sanitized, Gemini-only showcase at `https://content-machine-chi-lac.vercel.app`, with ephemeral state and synthetic seeded data.
+- **B — Vercel**: hosted workspaces at `https://content-creator-machine.vercel.app`, either open to everyone or behind login, backed by PostgreSQL.
 
-Section A was last updated against the repository on 2026-12-07; section B was verified against the live demo on 2026-09-09.
+Section A was last updated against the repository on 2026-12-07 and section B on 2026-12-26.
 
 ## A. Local self-hosted deployment
 
@@ -65,14 +65,14 @@ npm --prefix ui run dev
 
 | Name | Purpose |
 |---|---|
-| `GROQ_API_KEY`, `GEMINI_API_KEY`, `OPENROUTER_API_KEY`, `CLOUDFLARE_ACCOUNT_ID` + `CLOUDFLARE_API_TOKEN` | Free-tier providers; any one is enough, more give fallback. Gemini is required for the demo |
+| `GROQ_API_KEY`, `GEMINI_API_KEY`, `OPENROUTER_API_KEY`, `CLOUDFLARE_ACCOUNT_ID` + `CLOUDFLARE_API_TOKEN` | Free-tier providers; any one is enough, more give fallback. |
 | `<PROVIDER>_MODEL_STRONG`, `<PROVIDER>_MODEL_FAST` | Override a provider's default models (Groq, Gemini, OpenRouter) |
 | `CONTENT_MACHINE_AI` | `auto` (default: free providers first, relay last), `free`, or `relay` |
 | `CONTENT_MACHINE_AI_PROVIDERS` | Free-provider order, for example `groq,gemini` |
 | `ANTHROPIC_BASE_URL`, `ANTHROPIC_AUTH_TOKEN` | Optional Anthropic-Messages-protocol relay, used as the last fallback |
 | `CONTENT_MACHINE_WORKFLOW_MODE`, `CONTENT_MACHINE_LOCAL_OWNER_ID`, `CONTENT_MACHINE_WORKFLOW_AI` | Workflow tab access and AI; `serve` sets local defaults (see Run) |
 | `BUFFER_API_KEY` | Optional Buffer personal API key for scheduling approved posts (local only) |
-| `DEMO_MODE` | Demo-behavior switch (see section B); leave unset locally |
+| `DEMO_MODE` | Demo-behavior switch; leave unset |
 | `CONTENT_MACHINE_HOME` | Storage root override; default `~/.content_machine` |
 | `GITHUB_PAT` | GitHub connector token (optional) |
 | `LINKEDIN_LI_AT` | LinkedIn `li_at` session cookie (optional) |
@@ -80,72 +80,43 @@ npm --prefix ui run dev
 
 State layout under the storage root: `knowledge/` (runtime copies of repo `knowledge/*.md` seeds, refreshed on `ensure_tree`), `archive/`, and `projects/<slug>/` with `iterations/` and `distribution/` subdirectories, plus the SQLite database that is the source of truth for governed lesson rules once seeded.
 
-## B. Vercel public demo
+## B. Vercel (hosted)
 
-### Build and routing (`vercel.json`)
+`api/index.py` always runs in hosted mode: only `/api/workflow/*`, `/api/health` and `/api/meta` are served, and every workspace request needs a verified owner. Older single-user APIs return 410. There are two ways to establish the owner.
 
-```json
-{
-  "framework": null,
-  "buildCommand": "npm --prefix ui install && npm --prefix ui run build",
-  "outputDirectory": "ui/dist",
-  "functions": { "api/index.py": { "maxDuration": 60 } },
-  "rewrites": [
-    { "source": "/api/:path*", "destination": "/api/index.py" },
-    { "source": "/:path*", "destination": "/index.html" }
-  ]
-}
+| | Open access (no login) | Login |
+|---|---|---|
+| Server setting | `CONTENT_MACHINE_ACCESS_MODE=open` | unset |
+| UI build setting | `VITE_WORKSPACE_MODE=open` | `VITE_WORKSPACE_MODE=hosted` |
+| Identity | Random owner id in a token the server signs | Supabase Google or guest session |
+| Database | Neon, via `DATABASE_URL_UNPOOLED` | Supabase, via `CONTENT_MACHINE_DATABASE_URL` and `CONTENT_MACHINE_DATABASE_MODE` |
+| Also needs | `CONTENT_MACHINE_SESSION_SECRET` | `SUPABASE_URL`, `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY` |
+
+Set the server and UI modes together. AI needs `CLOUDFLARE_ACCOUNT_ID` + `CLOUDFLARE_API_TOKEN` and/or `GEMINI_API_KEY`.
+
+### Open access
+
+- Each browser gets a private workspace. Its token lives in `localStorage`, so clearing site data or changing device starts a new workspace.
+- Tokens last one year. Changing `CONTENT_MACHINE_SESSION_SECRET` makes every existing workspace unreachable.
+- AI is limited by the shared daily pools (`CONTENT_MACHINE_GUEST_AI_*` in `workflow/provider_execution.py`). The per-visitor share is a courtesy limit: a new session resets it, the shared pool does not.
+- `api/rate_limit.py` allows 10 POST requests per address per minute, per server instance.
+
+### Set up Neon
+
+1. In Vercel, open the project's **Storage** tab, create a Neon database and connect it to the project. This adds `DATABASE_URL_UNPOOLED`. Use that direct address; the pooled one is refused.
+2. In a private shell, set `CONTENT_MACHINE_ACCESS_MODE=open`, `CONTENT_MACHINE_SESSION_SECRET` and `DATABASE_URL_UNPOOLED`, then run the migration once (from PowerShell on Windows):
+
+```powershell
+python tools/hosted_migrate.py check
+python tools/hosted_migrate.py apply --backup C:\private\new-backup.json
 ```
 
-One Vercel Python serverless function (`api/index.py`, `maxDuration` 60 s) serves every `/api/*` request; the SPA static export handles the rest.
-
-### Cold start (`api/index.py`)
-
-The module sets, via `os.environ.setdefault` (so an explicit platform value would win):
-
-- `CONTENT_MACHINE_HOME=/tmp/cm` — Vercel's writable filesystem is ephemeral; nothing here survives instance death.
-- `DEMO_MODE=1`.
-
-It then imports the same ASGI `app` used locally and runs `_cold_start()` at import time: `paths.ensure_tree()` (skips seed-copy under demo mode, see below) opens the SQLite database and calls `content_machine.demo_seed.seed_demo(conn)`. Finally it installs `RateLimitMiddleware` with `limit_per_min=10`.
-
-`seed_demo` is idempotent — it short-circuits when any `demo-%` spike row already exists — and inserts a wholly synthetic showcase: 10 demo spikes (scores/verdicts fabricated, some source URLs are real public articles), 6 style lessons, a 3-iteration council history with judge-score rows for one spike, and two distribution bundles. Before the idempotency guard it always rewrites the runtime voice guide to the synthetic "John Doe" persona (a fictional senior-engineer identity defined in `content_machine/demo_seed.py`), so a real author's guide can never surface in the demo.
-
-### Rate limiting (`content_machine/api/rate_limit.py`)
-
-In-memory, per application instance. POST requests to `/api/*` only. A sliding 60-second token window keyed by `request.client.host`, capped at `limit_per_min` (10). Over the cap the middleware returns HTTP 429 with `{"detail": "demo rate limit reached: try again in a minute"}`. GET requests (including `/api/meta`) are unthrottled. Because state is per-instance, cold starts and multiple instances reset or parallelize the cap — it is a quota guard, not a security boundary.
-
-### What `DEMO_MODE=1` changes
-
-- **Model routing** (`content_machine/config.py::_apply_demo_overrides`, active when `DEMO_MODE=1` and `GEMINI_API_KEY` is set): replaces routing with a single `gemini` route and maps every model glob to it; `writer`, `scanner`, `video_long`, and every council slot become `gemini-2.5-flash` (`DEMO_FLASH_MODEL`). Without a `GEMINI_API_KEY`, the override is skipped and the configured relay routing stays in place.
-- **Council iterations** (`content_machine/api/app.py::demo_council_max_iterations`): forces a maximum of 1 iteration.
-- **Seed sync** (`content_machine/storage/paths.py::sync_seed`): returns immediately under demo mode, so repo knowledge seeds never overwrite the synthetic persona files in the demo home.
-- **UI banner**: `/api/meta` reports `{"demo_mode": true, "llm": "gemini"}` and the React app renders `DemoBanner`.
-
-### Environment variables on Vercel
-
-`GEMINI_API_KEY` and `DEMO_MODE` must be provided as Vercel project environment variables (dashboard or `vercel env`). Names only here; values are secrets and are not in this repository. `CONTENT_MACHINE_HOME` does not need dashboard configuration because `api/index.py` defaults it to `/tmp/cm`.
+`apply` first runs `supabase/neon/prelude.sql`, which supplies the roles and `auth.uid()` function that Supabase would provide, then installs the unchanged foundation migration. The app never creates tables at startup.
 
 ### Deployment workflow
 
-The deployment path evidenced in the repo is the **Vercel CLI** (`vercel`, `vercel --prod` for a production release) run from a logged-in account. There is no repository-side GitHub auto-deploy configuration: `vercel.json` contains no git-integration settings, `.vercel/` is git-ignored (`.gitignore` line 22), and no CI job in `.github/workflows/ci.yml` deploys. Whether the Vercel project is additionally linked to the GitHub repository for automatic deployments is a dashboard-side setting that cannot be verified from this repository; treat CLI deploys as the documented mechanism.
-
-### Live verification (2026-09-09)
-
-`GET https://content-machine-chi-lac.vercel.app/api/meta` returned HTTP 200 with body `{"demo_mode":true,"llm":"gemini"}`, confirming the function, demo mode, and Gemini routing are live. (One request; GET is not rate-limited, but avoid load on the shared instance.)
-
-## Local versus demo
-
-| Aspect | Local self-hosted | Vercel public demo |
-|---|---|---|
-| State root | `~/.content_machine` (override `CONTENT_MACHINE_HOME`), durable | `/tmp/cm`, ephemeral — reset on every cold start, then reseeded |
-| Models | Configured relay routes from `config.json` (`ANTHROPIC_BASE_URL` + `ANTHROPIC_AUTH_TOKEN` relay; optional Gemini) | All roles forced to `gemini-2.5-flash` when `GEMINI_API_KEY` present |
-| Council iterations | As requested (`demo_council_max_iterations` passes `requested or 1`) | Hard-capped at 1 |
-| Rate limiting | None (middleware not installed by `content_machine/api/app.py`; only `api/index.py` adds it) | 10 POST /api requests per IP per 60 s, per instance |
-| Data | Real author knowledge seeds (`knowledge/*.md`) synced into the runtime; lessons/DB from your own work | Synthetic "John Doe" persona and `demo-%` seeded showcase only |
-| Seed sync | `ensure_tree` refreshes runtime knowledge copies from repo seeds, keeping `.bak` backups | `sync_seed` skipped entirely so synthetic persona survives |
-| UI serving | Backend serves `ui/dist`, or Vite dev server on :5174 in dev | Static `ui/dist` via `outputDirectory`, SPA fallback rewrite |
-| Demo banner | Absent (`/api/meta` reports `demo_mode: false`) | Rendered from `/api/meta` |
+The Vercel project is linked to GitHub: pushes to a branch create preview deployments.
 
 ## Rollback
 
-Nothing in this repository implements rollback (no release scripts, no versioned artifact storage, no migration-down tooling). The available mechanism is the Vercel platform's own deployment history: promoting a previous production deployment back to production is instant, and it restores that deployment's code and function configuration. State in `/tmp/cm` is not rolled back — it is ephemeral anyway and rebuilds from `seed_demo` on the next cold start. For local deployments, rollback is ordinary git plus re-running the build.
+Nothing in this repository implements rollback (no release scripts, no versioned artifact storage, no migration-down tooling). The available mechanism is the Vercel platform's own deployment history: promoting a previous production deployment back to production is instant, and it restores that deployment's code and function configuration. Database contents are not rolled back. For local deployments, rollback is ordinary git plus re-running the build.
