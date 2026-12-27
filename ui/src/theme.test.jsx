@@ -20,8 +20,25 @@ describe('theme', () => {
     ['cm-ink', 'cm-canvas'], ['cm-ink', 'cm-surface'], ['cm-muted', 'cm-canvas'], ['cm-muted', 'cm-subtle'],
     ['cm-accent', 'cm-canvas'], ['cm-on-accent', 'cm-accent'], ['cm-on-accent', 'cm-accent-strong'],
     ['cm-ink', 'cm-stage-idea'], ['cm-ink', 'cm-stage-draft'], ['cm-ink', 'cm-stage-approve'], ['cm-ink', 'cm-stage-export'],
+    ['cm-ink', 'cm-primary'], ['cm-ink', 'cm-action'], ['cm-ink', 'cm-action-hover'], ['cm-error', 'cm-error-surface'], ['cm-accent-strong', 'cm-hover'], ['cm-secondary-strong', 'cm-stage-approve'],
   ])('%s text is readable on %s', (text, background) => {
     expect(contrast(text, background)).toBeGreaterThanOrEqual(4.5)
+  })
+
+  it('uses only two hues, orange and sage, apart from brand logos and errors', () => {
+    const palette = [...css.matchAll(/--cm-(?!brand-|error)([\w-]+):\s*(#[0-9a-f]{6})/gi)]
+    expect(palette.length).toBeGreaterThan(15)
+    const stray = palette.filter(([, , hex]) => {
+      const [r, g, b] = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16))
+      const max = Math.max(r, g, b)
+      const range = max - Math.min(r, g, b)
+      if (range === 0) return false
+      const hue = 60 * (max === r ? ((g - b) / range + 6) % 6 : max === g ? (b - r) / range + 2 : (r - g) / range + 4)
+      return !((hue >= 14 && hue <= 25) || (hue >= 130 && hue <= 155))
+    }).map(([, name]) => name)
+    expect(stray).toEqual([])
+    const rules = css.replace(/:root \{[\s\S]*?\n\}/, '')
+    expect(rules.match(/#[0-9a-f]{6}\b/gi)).toBeNull()
   })
 
   it('keeps field outlines visible', () => {

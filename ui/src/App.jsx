@@ -25,7 +25,7 @@ export default function App() {
             <div className="w-7 h-7 rounded-lg flex items-center justify-center shrink-0">
               <svg width="24" height="24" viewBox="0 0 48 48" fill="none" className="shrink-0" aria-hidden="true">
                 <rect x="6" y="16" width="24" height="24" rx="6" stroke="currentColor" strokeWidth="2.5" />
-                <rect x="18" y="8" width="24" height="24" rx="6" fill="var(--cm-stage-idea)" />
+                <rect x="18" y="8" width="24" height="24" rx="6" fill="var(--cm-secondary-strong)" />
               </svg>
             </div>
             <span className="font-serif font-semibold tracking-tight text-lg">

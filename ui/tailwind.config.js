@@ -10,14 +10,17 @@ export default {
       colors: {
         anthropic: {
           'ivory-light': '#ffffff',
-          'ivory-medium': '#eaf1ff',
-          'slate-dark': '#141b45',
-          'cloud-medium': '#7480ae',
-          'cloud-dark': '#4a5480',
-          'oat': '#c6d3f2',
-          'accent': '#2b45e0',
-          'clay': '#b8296b',
+          'ivory-medium': '#fdf8f5',
+          'slate-dark': '#3a241b',
+          'cloud-medium': '#a07f70',
+          'cloud-dark': '#70574c',
+          'oat': '#edd9cf',
+          'accent': '#9c4526',
+          'clay': '#7d351b',
         },
+        // Older pages use these names for success and caution: keep them on the two hues.
+        emerald: { 100: '#d5e6db', 300: '#b1cfbc', 500: '#3f6b51', 600: '#3f6b51', 800: '#2f523d' },
+        amber: { 600: '#9c4526' },
       },
       fontFamily: {
         serif: ['Bricolage Grotesque', 'Inter', 'system-ui', 'sans-serif'] /* display face for titles */,
@@ -32,8 +35,8 @@ export default {
         'round': '9999px',
       },
       boxShadow: {
-        'anthropic': '0px 2px 4px rgba(20, 27, 69, 0.06)',
-        'anthropic-hover': '0 6px 20px -4px rgba(20, 27, 69, 0.12)',
+        'anthropic': '0px 2px 4px rgba(58, 36, 27, 0.06)',
+        'anthropic-hover': '0 6px 20px -4px rgba(58, 36, 27, 0.12)',
       },
     },
   },
