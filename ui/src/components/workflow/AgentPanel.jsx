@@ -204,7 +204,7 @@ export default function AgentPanel({ flow }) {
   return <details className="cm-subpanel space-y-3" open={Boolean(view)}>
     <summary className="cursor-pointer font-medium"><Bot size={16} aria-hidden="true" className="inline" /> Let the agent draft it</summary>
     <p className="cm-muted">Plans a brief from your notes and sources, checks each claim against them, asks you about
-      claims nothing supports, drafts, then runs a Council review and a grounding check and revises up to {hosted ? 'once' : 'two times'}.
+      claims nothing supports, drafts, then runs a Council review and a grounding check and revises {hosted ? 'at most once' : 'up to two times'}.
       Each draft is saved as a new version. It stops before approval: approving stays with you.</p>
     {error && <p role="alert" className="cm-status cm-status-error">{error}</p>}
     {!active && <div className="space-y-2">
