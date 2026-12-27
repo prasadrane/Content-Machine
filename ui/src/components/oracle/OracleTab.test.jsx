@@ -48,6 +48,15 @@ describe('OracleTab', () => {
     ))
   })
 
+  it('names a feed that could not be reached when the scan completes', async () => {
+    await setupScan()
+    oracleApi.runOracleScan.mockImplementation(async (_payload, dispatch) => {
+      dispatch('complete', { total_scanned: 1, passed: 1, elapsed_sec: 2, unreachable: ['Feed host does not resolve: dead.example'] })
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Scan & Score Candidates' }))
+    expect(await screen.findByText(/does not resolve: dead\.example/)).toBeInTheDocument()
+  })
+
   it('blocks invalid feed URLs with an actionable error before scanning', async () => {
     await setupScan()
     fireEvent.change(screen.getByRole('textbox'), { target: { value: 'https://one.example/rss\nnot-a-url' } })

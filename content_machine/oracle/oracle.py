@@ -19,6 +19,7 @@ from typing import Optional
 
 from content_machine.connectors.base import BaseConnector, ConnectorItem
 from content_machine.oracle.scorer import IdeaScorer, ScoredIdea
+from content_machine.router.diagnose import find_routing_failure
 from content_machine.schemas import IdeaScore
 from content_machine.storage.db import log_event
 
@@ -198,7 +199,13 @@ class OracleOrchestrator:
         Allows real-time streaming of candidates and dedup progress.
         progress_cb (optional) receives dict events: fetch_start, fetch_done,
         dedup, score_progress — one per phase/item, for CLI transparency.
+
+        One bad item never aborts the scan. If no item could be scored because
+        every AI provider failed, AllRoutesFailed is raised at the end, after
+        any cached results, so a dead provider is not reported as "no ideas".
         """
+        routing_failure = None
+        scored_any = False
         items = self._pull_all(progress_cb=progress_cb)
         if max_items is not None and max_items > 0:
             items = items[:max_items]
@@ -226,6 +233,7 @@ class OracleOrchestrator:
             try:
                 scored = self.scorer.score_item(item)
             except Exception as e:  # one bad item must not abort the whole scan
+                routing_failure = find_routing_failure(e) or routing_failure
                 if self.db_conn is not None:
                     log_event(
                         self.db_conn,
@@ -237,6 +245,7 @@ class OracleOrchestrator:
                     "title": item.title[:80], "status": "error", "error": str(e)[:200],
                 })
                 continue
+            scored_any = True
             self._persist(scored)
             self._emit(progress_cb, {
                 "event": "score_progress", "index": i, "total": total,
@@ -245,6 +254,9 @@ class OracleOrchestrator:
             })
             if include_rejected or scored.verdict != "reject":
                 yield scored, False
+
+        if routing_failure is not None and not scored_any:
+            raise routing_failure
 
     def run(
         self,

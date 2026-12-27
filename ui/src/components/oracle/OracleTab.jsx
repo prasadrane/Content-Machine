@@ -181,7 +181,7 @@ export default function OracleTab({ onSendToCouncil, onSendToCouncilWithDraft, i
           cachedSkipped: data.cached_skipped ?? prev?.cachedSkipped ?? 0,
           passed: data.passed ?? prev?.passed ?? 0,
           elapsedSec: data.elapsed_sec ?? 0,
-          message: `Scan complete: ${data.passed ?? 0} passed from ${data.total_scanned ?? 0} scanned in ${data.elapsed_sec ?? 0}s`,
+          message: `Scan complete: ${data.passed ?? 0} passed from ${data.total_scanned ?? 0} scanned in ${data.elapsed_sec ?? 0}s${data.unreachable?.length ? `. ${data.unreachable.join('. ')}` : ''}`,
         }))
         setLoading(false)
         fetchArchive()

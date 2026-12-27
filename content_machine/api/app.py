@@ -24,7 +24,7 @@ logger = logging.getLogger(__name__)
 from content_machine.asr.batch import BatchTranscriber
 from content_machine.connectors.github import GitHubConnector
 from content_machine.connectors.linkedin import LinkedInConnector
-from content_machine.connectors.rss import RSSConnector, validate_feed_url
+from content_machine.connectors.rss import FeedHostUnresolved, RSSConnector, validate_feed_url
 from content_machine.council.loop import run_council
 from content_machine.distribution.engine import DistributionEngine
 from content_machine.lessons.differ import LessonsDiffer
@@ -382,19 +382,25 @@ def _build_oracle_components(req: OracleRunRequest):
     db_conn = None if req.no_persist else _make_db()
 
     connectors = []
+    unreachable = []
     for url in req.rss_urls:
+        problem = None
         try:
             validate_feed_url(url)
+        except FeedHostUnresolved as e:
+            # One dead feed must not block the rest; fetch() checks it again.
+            problem = str(e)
+            unreachable.append(problem)
         except ValueError as e:
             raise HTTPException(status_code=422, detail=str(e))
-        connectors.append(
-            RSSConnector(
-                url=url,
-                db_conn=db_conn,
-                max_age_days=req.max_age_days,
-                max_items=req.max_items_per_feed,
-            )
+        connector = RSSConnector(
+            url=url,
+            db_conn=db_conn,
+            max_age_days=req.max_age_days,
+            max_items=req.max_items_per_feed,
         )
+        connector.unreachable = problem
+        connectors.append(connector)
     pat = os.environ.get("GITHUB_PAT", "")
     for repo in req.github_repos:
         connectors.append(GitHubConnector(repo=repo, pat=pat))
@@ -402,12 +408,18 @@ def _build_oracle_components(req: OracleRunRequest):
     li_cookie = req.linkedin_li_at or os.environ.get("LINKEDIN_LI_AT", "")
     if req.linkedin_profiles:
         for profile in req.linkedin_profiles:
-            connectors.append(LinkedInConnector(li_at=li_cookie or None, profile=profile, db_conn=db_conn))
+            try:
+                connectors.append(LinkedInConnector(li_at=li_cookie or None, profile=profile, db_conn=db_conn))
+            except ValueError as e:
+                raise HTTPException(status_code=422, detail=str(e))
     elif req.include_linkedin_feed:
         try:
             connectors.append(LinkedInConnector(li_at=li_cookie or None, profile=None, db_conn=db_conn))
         except ValueError as e:
             raise HTTPException(status_code=400, detail=str(e))
+
+    if unreachable and len(unreachable) == len(connectors):
+        raise HTTPException(status_code=422, detail="; ".join(unreachable))
 
     orch, _scorer = build_oracle_components(
         cfg=cfg,
@@ -421,6 +433,9 @@ def _build_oracle_components(req: OracleRunRequest):
 
 
 def _stream_oracle_scan(req: OracleRunRequest) -> StreamingResponse:
+    from content_machine.router.base import AllRoutesFailed
+    from content_machine.router.diagnose import explain
+
     req.validate_sources()
     orch, connectors = _build_oracle_components(req)
 
@@ -456,7 +471,16 @@ def _stream_oracle_scan(req: OracleRunRequest) -> StreamingResponse:
         else:
             items_stream = ((r, False) for r in orch.run(include_rejected=False, max_items=req.limit))
 
-        for r, is_cached in items_stream:
+        routing_failure = None
+
+        def until_providers_fail():
+            nonlocal routing_failure
+            try:
+                yield from items_stream
+            except AllRoutesFailed as e:
+                routing_failure = e
+
+        for r, is_cached in until_providers_fail():
             eval_count += 1
             if is_cached:
                 cached_count += 1
@@ -494,8 +518,14 @@ def _stream_oracle_scan(req: OracleRunRequest) -> StreamingResponse:
             if r.verdict != "reject":
                 passed_count += 1
 
+        if routing_failure is not None:
+            yield f"event: error\ndata: {json.dumps({'detail': explain(routing_failure)[1]})}\n\n"
+            return
+
         elapsed = round(time.time() - start_time, 2)
-        yield f"event: complete\ndata: {json.dumps({'total_scanned': eval_count, 'cached_skipped': cached_count, 'passed': passed_count, 'elapsed_sec': elapsed})}\n\n"
+        problems = [getattr(conn, "unreachable", None) for conn in connectors]
+        unreachable = [p for p in problems if isinstance(p, str)]
+        yield f"event: complete\ndata: {json.dumps({'total_scanned': eval_count, 'cached_skipped': cached_count, 'passed': passed_count, 'elapsed_sec': elapsed, 'unreachable': unreachable})}\n\n"
 
     return StreamingResponse(
         event_generator(),
@@ -510,9 +540,15 @@ def _stream_oracle_scan(req: OracleRunRequest) -> StreamingResponse:
 
 @app.post("/api/oracle/run", response_model=OracleRunResponse)
 def oracle_run(req: OracleRunRequest):
+    from content_machine.router.base import AllRoutesFailed
+    from content_machine.router.diagnose import explain
+
     req.validate_sources()
     orch, _ = _build_oracle_components(req)
-    results = orch.run(include_rejected=False, max_items=req.limit)
+    try:
+        results = orch.run(include_rejected=False, max_items=req.limit)
+    except AllRoutesFailed as e:
+        raise HTTPException(status_code=503, detail=explain(e)[1]) from e
 
     candidates = [
         CandidateOut(

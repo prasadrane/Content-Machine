@@ -194,8 +194,14 @@ def _cmd_oracle(args: argparse.Namespace) -> int:
 
     include_rejected = getattr(args, "all", False)
     limit = getattr(args, "limit", None)
-    results = orch.run(include_rejected=include_rejected, max_items=limit,
-                       progress_cb=_print_progress)
+    from content_machine.router.base import AllRoutesFailed
+    from content_machine.router.diagnose import explain
+    try:
+        results = orch.run(include_rejected=include_rejected, max_items=limit,
+                           progress_cb=_print_progress)
+    except AllRoutesFailed as e:
+        print(f"error: {explain(e)[1]}", file=sys.stderr)
+        return 1
 
     if not results:
         print("No candidates found (all rejected or no items fetched).")

@@ -46,6 +46,10 @@ def _resolve_host(host: str, port: int) -> list:
     return socket.getaddrinfo(host, port)
 
 
+class FeedHostUnresolved(ValueError):
+    """The feed's host has no DNS answer: unreachable now, not an unsafe URL."""
+
+
 def validate_feed_url(url: str) -> None:
     """Raise ValueError unless ``url`` is an http(s) URL to a public host.
 
@@ -67,7 +71,7 @@ def validate_feed_url(url: str) -> None:
     try:
         infos = _resolve_host(host, parsed.port or (443 if parsed.scheme == "https" else 80))
     except socket.gaierror:
-        raise ValueError(f"Feed host does not resolve: {host}")
+        raise FeedHostUnresolved(f"Feed host does not resolve: {host}")
     for info in infos:
         addr_text = info[4][0].split("%")[0]
         try:
