@@ -2,9 +2,13 @@
 
 ## Plan and ownership
 
-Preserve one theme across all six remaining pages: warm ivory surfaces, dark
-ink, restrained terracotta accents, serif page headings, and readable sans-serif
-body text. Comments is retired; do not restore its navigation or functionality.
+Preserve one theme across all pages: a cool sky background, white panels, navy
+ink, cobalt for the header and actions, Bricolage Grotesque page headings, and
+readable Inter body text. Each workflow stage has one ink: yellow Idea, pink Draft
+& review, green Approve, sky blue Export. Set `data-stage` on an element and use
+`var(--cm-stage)`; always show the stage's name too, and never use these four
+colors for anything else. `ui/src/theme.test.jsx` checks contrast and bans
+hard-coded colors in components. Comments is retired; do not restore its navigation or functionality.
 
 1. Coordinator: define shared tokens and component classes in `ui/src/index.css`,
    align Tailwind tokens, then migrate the app shell and shared entry/approval UI.
@@ -36,7 +40,7 @@ unchanged. Preserve the existing Comments-removal changes.
   consistent padding, outline and placeholder contrast. Monospace is reserved
   for identifiers, URLs, commands and raw structured data.
 - `cm-button` plus `cm-button-primary`, `cm-button-secondary`, or
-  `cm-button-quiet`: one action hierarchy. Primary actions use dark ink and ivory
+  `cm-button-quiet`: one action hierarchy. Primary actions use cobalt and white
   text; secondary actions use a quiet outlined surface. Use `cm-icon-button`
   with an accessible name for icon-only actions. Never use color as the sole
   meaning of a control.
@@ -47,9 +51,13 @@ unchanged. Preserve the existing Comments-removal changes.
   Badge metadata may use these same color variants without the `cm-status` base.
   Topic and platform labels stay neutral; semantic colors describe outcome or
   feedback, rather than assigning unrelated colors to content categories.
-- `cm-loader`: the full-screen first-load animation (`WorkspaceLoader`). Endless
-  animations must set `animation: none` under reduced motion; the global rule
-  only shortens them, which makes a loop flicker.
+- Waiting: use `Working` for a one-line wait, `WritingPage` for waits of several
+  seconds (first load, AI work) and `SkeletonCards` for a first list load, all in
+  `components/ui/Working.jsx`. Add `cm-spin` to a refresh icon while it runs.
+  Always say in words what is happening. Endless animations must set
+  `animation: none` under reduced motion; the global rule only shortens them,
+  which makes a loop flicker. Loading art may use all four stage inks together.
+- `cm-stamp`: the one celebratory moment, on an approved export.
 - `cm-empty`, `cm-dialog`, `cm-muted`, `cm-prose`: consistent empty panels,
   modal surfaces, supporting text and reading layouts.
 

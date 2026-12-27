@@ -53,7 +53,7 @@ export default function DiffExtractor({
           disabled={loadingDiff}
           className="cm-button cm-button-primary w-full"
         >
-          {loadingDiff ? <RotateCw className="w-3.5 h-3.5 animate-spin" /> : <BookOpen className="w-3.5 h-3.5 text-[#d97757]" />}
+          {loadingDiff ? <RotateCw className="w-3.5 h-3.5 animate-spin" /> : <BookOpen className="w-3.5 h-3.5 text-anthropic-clay" />}
           <span>{loadingDiff ? 'Analyzing Diff Patterns...' : 'Extract Declarative Rules'}</span>
         </button>
       </div>

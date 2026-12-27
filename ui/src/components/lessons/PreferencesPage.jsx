@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { Working } from '../ui/Working'
 import { Clock, Plus } from 'lucide-react'
 import * as api from '../../api/preferences'
 
@@ -189,7 +190,7 @@ export default function PreferencesPage() {
         <button type="button" className="cm-button cm-button-quiet" disabled={busy} onClick={() => setEditor(null)}>Cancel</button>
       </div>
     </form>}
-    {loading && <p role="status" className="cm-muted">Loading preferences…</p>}
+    {loading && <Working>Loading preferences…</Working>}
     {preferences && <>
       <section className="cm-panel space-y-4" aria-label="Active preferences">
         <div className="flex flex-wrap items-center justify-between gap-2">

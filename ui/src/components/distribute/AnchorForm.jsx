@@ -160,7 +160,7 @@ export default function AnchorForm({
         disabled={loading || !isApproved}
         className="cm-button cm-button-primary w-full flex items-center justify-center gap-2"
       >
-        {loading ? <RotateCw className="w-3.5 h-3.5 animate-spin" /> : <Share2 className="w-3.5 h-3.5 text-[#d97757]" />}
+        {loading ? <RotateCw className="w-3.5 h-3.5 animate-spin" /> : <Share2 className="w-3.5 h-3.5 text-anthropic-clay" />}
         <span>{loading ? 'Synthesizing Platform Derivatives...' : `Generate Platform Bundle (${activeFormatCount} Formats)`}</span>
       </button>
     </form>

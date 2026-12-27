@@ -38,7 +38,7 @@ export default function CustomRuleCard({
         disabled={loadingCustom || !customRuleText.trim()}
         className="cm-button cm-button-primary w-full"
       >
-        {loadingCustom ? <RotateCw className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5 text-[#d97757]" />}
+        {loadingCustom ? <RotateCw className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5 text-anthropic-clay" />}
         <span>{loadingCustom ? 'Saving & Activating...' : 'Save & Activate Rule'}</span>
       </button>
     </form>

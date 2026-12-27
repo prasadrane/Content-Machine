@@ -52,10 +52,10 @@ export default function IdentityCard({
         </div>
         <div className="cm-divider pt-4 grid grid-cols-1 sm:grid-cols-2 gap-3 cm-muted">
           <div>
-            <span className="text-[#141413] font-medium">Domain:</span> Enterprise &bull; Distributed &bull; AI
+            <span className="text-anthropic-slate-dark font-medium">Domain:</span> Enterprise &bull; Distributed &bull; AI
           </div>
           <div className="sm:text-right">
-            <span className="text-[#141413] font-medium">Anchor:</span> Local-First Engine Grounding
+            <span className="text-anthropic-slate-dark font-medium">Anchor:</span> Local-First Engine Grounding
           </div>
         </div>
       </div>

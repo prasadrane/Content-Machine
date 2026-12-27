@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { ExternalLink, RefreshCw, Search } from 'lucide-react'
 import { refreshDiscovery } from '../../api/discovery'
+import { SkeletonCards, Working } from '../ui/Working'
 
 const messages = {
   no_sources: 'Add an enabled source in Settings to find ideas.',
@@ -64,10 +65,11 @@ export default function DiscoveryPane({ attachedSources = [], onUse, onManageSou
       <div className="cm-page-actions">
         {onManageSources && <button type="button" className="cm-button cm-button-quiet" onClick={onManageSources}>Manage sources</button>}
         <button type="button" className="cm-button cm-button-secondary" disabled={loading}
-          onClick={refresh}><RefreshCw size={16} aria-hidden="true" />{result ? 'Refresh ideas' : 'Find ideas'}</button>
+          onClick={refresh}><RefreshCw size={16} aria-hidden="true" className={loading ? 'cm-spin' : undefined} />{result ? 'Refresh ideas' : 'Find ideas'}</button>
       </div>
     </div>
-    {loading && <p role="status" className="cm-muted">Checking your sources…</p>}
+    {loading && <Working>Checking your sources…</Working>}
+    {loading && !result?.items?.length && <SkeletonCards count={2} />}
     {error && <p role="alert" className="cm-status cm-status-error">{error}</p>}
     {result?.incomplete && <p role="status" className="cm-status cm-status-warning">Time limit reached; some sources were skipped. Refresh again to continue.</p>}
     {result?.stale && <p className="cm-muted">Showing earlier results from this session.</p>}

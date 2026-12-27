@@ -31,7 +31,7 @@ export default function HumanizedDraftCard({
             className="cm-button cm-button-primary flex items-center gap-1.5"
             title="Use this wording suggestion in the editor"
           >
-            <FileText className="w-3.5 h-3.5 text-[#d97757]" />
+            <FileText className="w-3.5 h-3.5 text-anthropic-clay" />
             <span>Use in Editor</span>
           </button>
 
@@ -40,7 +40,7 @@ export default function HumanizedDraftCard({
             onClick={() => onCopy(humanizedResult.humanized_text)}
             className="cm-button cm-button-secondary flex items-center gap-1.5"
           >
-            {copied ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5 text-[#87867f]" />}
+            {copied ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5 text-anthropic-cloud-dark" />}
             <span>{copied ? 'Copied!' : 'Copy'}</span>
           </button>
 

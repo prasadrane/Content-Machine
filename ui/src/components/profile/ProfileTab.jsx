@@ -181,7 +181,7 @@ export default function ProfileTab() {
                 </>
               ) : (
                 <>
-                  <Save className="w-3.5 h-3.5 text-[#faf9f5]" />
+                  <Save className="w-3.5 h-3.5 text-anthropic-ivory-light" />
                   <span>Save &amp; Sync Voice Profile</span>
                 </>
               )}
@@ -227,7 +227,7 @@ export default function ProfileTab() {
                   className="cm-icon-button"
                   title="Refresh voice guide from backend"
                 >
-                  <RotateCw className={`w-3.5 h-3.5 ${refreshing ? 'animate-spin text-[#c6613f]' : ''}`} />
+                  <RotateCw className={`w-3.5 h-3.5 ${refreshing ? 'animate-spin text-anthropic-accent' : ''}`} />
                 </button>
               </div>
             </div>

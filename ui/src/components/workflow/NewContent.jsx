@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import PlatformIcon from '../ui/PlatformIcon'
+import { Working } from '../ui/Working'
 import { getPlatform } from '../../lib/platforms'
 import { formatLabel } from './workflowUtils'
 
@@ -37,12 +38,13 @@ export default function NewContent({ flow }) {
         </select>
       </label>
       {!pair && (flow.capabilitiesLoading
-        ? <p role="status" className="cm-muted">Loading destinations…</p>
+        ? <Working>Loading destinations…</Working>
         : <p className="cm-status cm-status-warning">Destinations are unavailable. Retry loading before creating content.</p>)}
       <div className="cm-page-actions">
         <button className="cm-button cm-button-primary" disabled={!title.trim() || !pair || flow.busy}>Create content</button>
         <button type="button" className="cm-button cm-button-quiet" disabled={flow.busy}
           onClick={() => { setTitle(''); setSelected(''); flow.setScreen('list') }}>Cancel</button>
+        {flow.busy && <Working>Creating…</Working>}
       </div>
     </form>
   </section>

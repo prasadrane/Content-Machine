@@ -1,10 +1,11 @@
 import { useState } from 'react'
 import { Lightbulb, RefreshCw, Users } from 'lucide-react'
+import { Working, WritingPage } from '../ui/Working'
 
 function ProposalComparison({ flow, operation }) {
   const before = operation.editorial_snapshot?.artifact?.segments || []
   const after = operation.result.artifact.segments
-  return <section className="cm-subpanel space-y-4" aria-label="Draft suggestion">
+  return <section className="cm-subpanel space-y-4 animate-fadeIn" aria-label="Draft suggestion">
     <h3 className="cm-panel-title">Compare the suggestion</h3>
     <p className="cm-muted">The suggestion is separate from your saved draft. Check it before choosing to save it.</p>
     {!flow.aiIsCurrent && <p className="cm-status cm-status-warning">This suggestion is for an earlier saved version. Your current draft is preserved.</p>}
@@ -32,7 +33,7 @@ function CouncilAdvice({ flow, operation }) {
   const notes = Array.isArray(review.actions?.notes) ? review.actions.notes : []
   const proposals = Array.isArray(review.proposals) ? review.proposals : []
   const raw = review.score_basis?.raw
-  return <section className="cm-subpanel space-y-4" aria-label="Council advice">
+  return <section className="cm-subpanel space-y-4 animate-fadeIn" aria-label="Council advice">
     <h3 className="cm-panel-title">Council advice</h3>
     <p className="cm-muted">{flow.aiIsCurrent ? 'Advice for this saved version.' : 'Advice for an earlier saved version.'}</p>
     {typeof raw?.composite === 'number' && <p className="cm-muted">Raw composite {raw.composite} / {raw.scale?.[1] ?? 10}</p>}
@@ -81,7 +82,14 @@ export default function AIWorkflowPanel({ flow }) {
     </div>
     {(!ready || !pair?.can_generate || !pair?.can_review) &&
       <p className="cm-muted">Some AI assistance is unavailable. You can write your draft yourself and continue.</p>}
-    {flow.ai.loading && <p role="status" className="cm-muted">Checking AI activity…</p>}
+    {flow.aiRunning && <div className="cm-subpanel cm-ai-working">
+      <WritingPage />
+      <div role="status">
+        <p className="cm-panel-title">{flow.aiRunning === 'review' ? 'The Council is reviewing your draft…' : 'Writing a draft suggestion…'}</p>
+        <p className="cm-muted">This can take up to a minute. Your saved draft stays as it is.</p>
+      </div>
+    </div>}
+    {flow.ai.loading && <Working>Checking AI activity…</Working>}
     {flow.ai.loadError && <div className="cm-status cm-status-warning space-y-2">
       <p>Could not check earlier AI activity. Your draft is still available.</p>
       <button className="cm-button cm-button-secondary" disabled={flow.busy} onClick={flow.loadAIActivity}>Retry AI activity</button>

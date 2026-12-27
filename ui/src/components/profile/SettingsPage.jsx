@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { Working } from '../ui/Working'
 import { createRequestId, createSource, getSettings, saveProfile } from '../../api/settings'
 import SettingsPageSource from './SettingsPageSource'
 
@@ -158,7 +159,7 @@ export default function SettingsPage({ onOpenLessons }) {
       <button autoFocus className="cm-button cm-button-secondary" onClick={() => setConfirmDiscard(false)}>Keep editing</button>
       <button className="cm-button cm-button-primary" onClick={discardAndReload}>Discard and reload</button>
     </div>}
-    {loading && <p role="status" className="cm-muted">Loading settings…</p>}
+    {loading && <Working>Loading settings…</Working>}
     {loadError && <div role="alert" className="cm-status cm-status-error space-y-2">
       <p>{loadError}</p>{!saved && <button className="cm-button cm-button-secondary" onClick={load}>Try again</button>}
     </div>}

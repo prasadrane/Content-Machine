@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { ArrowRight, Plus, RefreshCw } from 'lucide-react'
 import PlatformIcon from '../ui/PlatformIcon'
+import { SkeletonCards, Working } from '../ui/Working'
 import { formatLabel } from './workflowUtils'
 import FlowStrip from './FlowStrip'
 
@@ -33,9 +34,10 @@ export default function ContentList({ flow }) {
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="cm-panel-title">Ideas and drafts</h2>
         <button className="cm-button cm-button-quiet" disabled={flow.loading || flow.busy}
-          onClick={flow.refresh}><RefreshCw size={16} aria-hidden="true" />Refresh</button>
+          onClick={flow.refresh}><RefreshCw size={16} aria-hidden="true" className={flow.loading ? 'cm-spin' : undefined} />Refresh</button>
       </div>
-      {flow.loading && <p role="status" className="cm-muted">Loading saved content…</p>}
+      {flow.loading && <Working>Loading saved content…</Working>}
+      {flow.loading && saved.length === 0 && <SkeletonCards />}
       {flow.error && saved.length > 0 && <p className="cm-status cm-status-warning">Showing previously loaded saved content. Refresh to try again.</p>}
       {saved.length > 0 && <div className="flex flex-wrap items-end gap-2">
         <label className="cm-label flex-1 min-w-0">Search saved content
@@ -53,14 +55,14 @@ export default function ContentList({ flow }) {
       {matching.map((item, index) => {
         const duplicate = saved.filter(other => other.title === item.title).length > 1
         const demo = item.guest_example_label === 'Demo example'
-        return <article key={item.item_id} className={`cm-panel ${demo ? 'cm-demo-card' : 'cm-own-card'} flex flex-wrap items-center justify-between gap-4`}>
+        return <article key={item.item_id} data-stage={item.stage} className={`cm-panel ${demo ? 'cm-demo-card' : 'cm-own-card'} flex flex-wrap items-center justify-between gap-4`}>
         <div className="min-w-0 space-y-2">
           <h3 className="cm-panel-title break-words">{item.title}</h3>
           {demo && <span className="cm-badge">Demo example</span>}
           {duplicate && <p className="cm-muted break-all">Reference {reference(item)}</p>}
           <p className="cm-muted flex flex-wrap items-center gap-2">
             <PlatformIcon platform={item.destination} size={18} />{formatLabel(item)}
-            <span aria-hidden="true">·</span>{STAGES.find(([id]) => id === item.stage)?.[1] || 'Saved'}
+            <span className="cm-stage-tag">{STAGES.find(([id]) => id === item.stage)?.[1] || 'Saved'}</span>
           </p>
           <p className="cm-muted">Revision {item.working_revision} · {new Date(item.updated_at).toLocaleString()}</p>
         </div>

@@ -8,6 +8,7 @@ export function useWorkflowAI({ item, pairs, capabilitiesError, itemRef, draftRe
   pendingKeys, updateDraft, acknowledge, setApproval, setExported, setReview,
   setReviewBinding, setStage, setNotice }) {
   const [ai, setAI] = useState(blank)
+  const [running, setRunning] = useState(null) // { kind, itemId } while a request is open
   const pair = pairs.find(entry => entry.destination === item?.destination && entry.format === item?.format)
   const ready = Boolean(!capabilitiesError && (pair?.can_generate || pair?.can_review))
   useEffect(() => {
@@ -62,6 +63,7 @@ export function useWorkflowAI({ item, pairs, capabilitiesError, itemRef, draftRe
     const body = { expected_revision: current.working_revision }
     const request = keyFor(kind, current.item_id, body)
     let result
+    setRunning({ kind, itemId: current.item_id })
     try {
       result = await (kind === 'generate' ? api.generateDraft : api.reviewDraft)(current.item_id, body, request.key)
     } catch (failure) {
@@ -71,6 +73,8 @@ export function useWorkflowAI({ item, pairs, capabilitiesError, itemRef, draftRe
         display(failed)
       }
       throw failure
+    } finally {
+      setRunning(null)
     }
     pendingKeys.current.delete(request.signature)
     if (!valid() || itemRef.current?.item_id !== current.item_id) return
@@ -157,5 +161,6 @@ export function useWorkflowAI({ item, pairs, capabilitiesError, itemRef, draftRe
     checkAIStatus, abandonAI, loadAIActivity, showAIActivity, acceptProposal, acceptReviewProposal,
     cancelProposal: () => setAI(previous => ({ ...previous, proposal: null })),
     aiIsCurrent: matchesCurrent(ai.operation),
+    aiRunning: running && running.itemId === item?.item_id ? running.kind : null,
   }
 }

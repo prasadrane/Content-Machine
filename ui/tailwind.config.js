@@ -9,18 +9,18 @@ export default {
     extend: {
       colors: {
         anthropic: {
-          'ivory-light': '#faf9f5',
-          'ivory-medium': '#f0eee6',
-          'slate-dark': '#141413',
-          'cloud-medium': '#b0aea5',
-          'cloud-dark': '#68675f',
-          'oat': '#e3dacc',
-          'accent': '#c6613f',
-          'clay': '#d97757',
+          'ivory-light': '#ffffff',
+          'ivory-medium': '#eaf1ff',
+          'slate-dark': '#141b45',
+          'cloud-medium': '#7480ae',
+          'cloud-dark': '#4a5480',
+          'oat': '#c6d3f2',
+          'accent': '#2b45e0',
+          'clay': '#b8296b',
         },
       },
       fontFamily: {
-        serif: ['Newsreader', 'Anthropic Serif', 'Georgia', 'serif'],
+        serif: ['Bricolage Grotesque', 'Inter', 'system-ui', 'sans-serif'] /* display face for titles */,
         sans: ['Inter', 'Anthropic Sans', 'system-ui', '-apple-system', 'sans-serif'],
         mono: ['JetBrains Mono', 'Anthropic Mono', 'Menlo', 'monospace'],
       },
@@ -32,8 +32,8 @@ export default {
         'round': '9999px',
       },
       boxShadow: {
-        'anthropic': '0px 2px 4px rgba(20, 20, 19, 0.04)',
-        'anthropic-hover': '0 6px 20px -4px rgba(20, 20, 19, 0.08)',
+        'anthropic': '0px 2px 4px rgba(20, 27, 69, 0.06)',
+        'anthropic-hover': '0 6px 20px -4px rgba(20, 27, 69, 0.12)',
       },
     },
   },

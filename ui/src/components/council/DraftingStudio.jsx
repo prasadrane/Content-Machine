@@ -21,7 +21,7 @@ export default function DraftingStudio({
     <form onSubmit={onSubmit} className="cm-panel space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h3 className="cm-panel-title flex items-center gap-2">
-          <span className="w-2 h-2 rounded-full bg-[#c6613f]" />
+          <span className="w-2 h-2 rounded-full bg-anthropic-accent" />
           <span>Draft Studio</span>
         </h3>
         <div className="flex items-center gap-2">

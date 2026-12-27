@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { ArrowLeft, Clock, Save } from 'lucide-react'
 import PlatformIcon from '../ui/PlatformIcon'
+import { Working } from '../ui/Working'
 import { useWorkflow } from './useWorkflow'
 import { formatLabel } from './workflowUtils'
 import ContentList, { STAGES } from './ContentList'
@@ -43,7 +44,7 @@ export default function WorkflowTab({ isActive = true, onOpenSettings, route, na
       <p>{flow.capabilitiesError}</p>
       <button className="cm-button cm-button-quiet" onClick={flow.refresh}>Retry destinations</button>
     </div>}
-    {flow.notice && <p role="status" className="cm-status cm-status-success">{flow.notice}</p>}
+    {flow.notice && <p role="status" className="cm-status cm-status-success animate-fadeIn">{flow.notice}</p>}
     {flow.screen === 'list' && <ContentList flow={flow} />}
     <div hidden={flow.screen !== 'new'}>
       <NewContent key={flow.item?.item_id || 'new'} flow={flow} />
@@ -57,7 +58,7 @@ export default function WorkflowTab({ isActive = true, onOpenSettings, route, na
           <p className="cm-muted flex items-center gap-2"><PlatformIcon platform={flow.item.destination} />{formatLabel(flow.item)}</p>
         </div>
         <div className="cm-page-actions">
-          <span role="status" className="cm-muted">{flow.busy ? 'Saving or loading…' : flow.dirty ? 'Unsaved changes' : `Saved · Revision ${flow.item.working_revision}`}</span>
+          {flow.busy ? <Working>Working…</Working> : <span role="status" className="cm-muted">{flow.dirty ? 'Unsaved changes' : `Saved · Revision ${flow.item.working_revision}`}</span>}
           <button className="cm-button cm-button-secondary" disabled={flow.busy || !flow.dirty} onClick={flow.save}>
             <Save size={16} aria-hidden="true" />Save</button>
           {flow.dirty && <button className="cm-button cm-button-quiet" disabled={flow.busy}
@@ -75,8 +76,8 @@ export default function WorkflowTab({ isActive = true, onOpenSettings, route, na
         </div>
       </div>}
       <nav aria-label="Content workflow" className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-        {STAGES.map(([id, label], index) => <button key={id}
-          className={`cm-chip ${flow.stage === id ? 'cm-chip-active' : ''}`}
+        {STAGES.map(([id, label], index) => <button key={id} data-stage={id}
+          className="cm-stage-tab"
           aria-current={flow.stage === id ? 'step' : undefined} disabled={!canVisitStage(flow, id)}
           onClick={() => flow.setStage(id)}>{index + 1}. {label}</button>)}
       </nav>

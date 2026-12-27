@@ -32,7 +32,7 @@ export default function OutputPreviews({
 
       {!bundle && !loading && (
         <div className="cm-empty text-center">
-          <Share2 className="w-8 h-8 mx-auto mb-3 stroke-1 text-[#b0aea5]" />
+          <Share2 className="w-8 h-8 mx-auto mb-3 stroke-1 text-anthropic-cloud-medium" />
           <p className="cm-prose font-medium">No derivatives generated yet.</p>
           <p className="cm-muted mt-1">Submit anchor text to generate LinkedIn post, X thread, video scripts, and newsletter.</p>
         </div>
@@ -40,7 +40,7 @@ export default function OutputPreviews({
 
       {loading && (
         <div className="cm-subpanel text-center space-y-3">
-          <RotateCw className="w-6 h-6 mx-auto animate-spin text-[#c6613f]" />
+          <RotateCw className="w-6 h-6 mx-auto animate-spin text-anthropic-accent" />
           <p className="cm-prose font-medium">Generating Enabled Platform Derivatives...</p>
           <p className="cm-muted">Waiting for channel formats. Review factual claims before use.</p>
         </div>
@@ -62,7 +62,7 @@ export default function OutputPreviews({
                     onClick={() => onFormatChange(fmt.id)}
                     className={`cm-chip ${isActive ? 'cm-chip-active' : ''}`}
                   >
-                    {isLinkedIn && <span className="w-1.5 h-1.5 rounded-full bg-[#d97757]" />}
+                    {isLinkedIn && <span className="w-1.5 h-1.5 rounded-full bg-anthropic-clay" />}
                     <span>{fmt.shortLabel}</span>
                   </button>
                 )
@@ -74,7 +74,7 @@ export default function OutputPreviews({
               onClick={() => onCopy(getFormatContent(activeFormat))}
               className="cm-button cm-button-secondary flex items-center gap-1.5 shrink-0 ml-2"
             >
-              {copied ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5 text-[#87867f]" />}
+              {copied ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5 text-anthropic-cloud-dark" />}
               <span>{copied ? 'Copied!' : 'Copy'}</span>
             </button>
           </div>
