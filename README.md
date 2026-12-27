@@ -12,33 +12,42 @@ An editorial agent for engineers who want to post about their real work. It turn
 ![Python 3.11](https://img.shields.io/badge/Python-3.11-blue)
 ![Node 22](https://img.shields.io/badge/Node-22-green)
 ![License MIT](https://img.shields.io/badge/License-MIT-blue)
-[![Live demo](https://img.shields.io/badge/live%20demo-vercel-black?logo=vercel)](https://content-machine-chi-lac.vercel.app)
+[![Live app](https://img.shields.io/badge/live%20app-vercel-black?logo=vercel)](https://content-creator-machine.vercel.app)
 
-## Live Demo
+## Live app
 
-Live demo: **https://content-machine-chi-lac.vercel.app**
+**https://content-creator-machine.vercel.app**: open it and start writing. There is no login.
 
-The public demo runs on free-tier Gemini quota with a synthetic persona and seeded data, so usage is limited and it may degrade or stop mid-flight. When quota runs out, results are replayed from seeded samples and labelled as replayed; a guided stepper in the demo banner walks the workflow (signal, council, approve, distribute, lessons). Locally, models and keys are whatever you configure (see Quickstart).
+- Each browser gets its own private workspace. Clearing site data or switching device starts a new one.
+- A new workspace starts with a sample author (John Doe), five public feeds, starter writing rules and two example posts, so there is something to try straight away. Replace the profile with your own.
+- The path is always the same: **Idea → Draft & review → Approve → Export**. AI can suggest a draft or review one; it never changes your saved text, approves or publishes.
+- AI runs on free quotas shared by all visitors, so it can run out for the day. You can still write, approve and export without it.
+
+The multi-step agent described below, Buffer scheduling and results tracking run only on your own machine for now (see [Quickstart](#quickstart)).
 
 ## Screenshots
 
-Oracle feed archive with scored candidates:
+Taken from the live app on 27 December 2026, using its built-in sample content.
 
-![Oracle feed archive with scored candidates](docs/screenshots/01-oracle-archive.jpg)
+**Your content.** Every piece shows which of the four stages it is in.
 
-Writer's Council peak-iteration banner:
+![Content list with the four workflow stages and two example posts](docs/screenshots/01-workflow.jpg)
 
-![Council peak-iteration banner](docs/screenshots/02-council.jpg)
+**Draft & review.** A suggestion appears beside your saved draft. Nothing changes until you save it.
 
-Distribute history drawer:
+![Saved draft and AI suggestion side by side](docs/screenshots/02-draft-suggestion.jpg)
 
-![Distribute history drawer](docs/screenshots/03-distribute.jpg)
+**Export.** Only the exact version you approved can be copied or downloaded.
 
-Governed lessons store:
+![Approved post ready to copy or download](docs/screenshots/03-export.jpg)
 
-![Governed lessons store](docs/screenshots/04-lessons.jpg)
+**Lessons.** Reusable writing rules, with the history of how each one improved, and suggestions to accept or dismiss.
 
-Screenshots show the seeded demo dataset (`content_machine/demo_seed.py`: public article metadata + synthetic scores, placeholder persona), not production data.
+![Writing rules with revision history and pending suggestions](docs/screenshots/04-lessons.jpg)
+
+**Settings.** Your profile and the feeds used by "Find ideas".
+
+![Discovery sources in Settings](docs/screenshots/05-sources.jpg)
 
 ## Agentic workflow
 
@@ -155,7 +164,7 @@ Content-Machine/
 - **Two-Layer Model-Router Failover** ([content_machine/router/base.py](content_machine/router/base.py)). The adapters split failures into `ProviderError` (connection, timeout, retryable HTTP status) and `ModelError` (refusal, schema-invalid output after retries). The router consumes the distinction: a provider error advances to the next route for the same model; a model error abandons that model for the next one in the layer. A rolling `EndpointHealth` window also skips routes whose recent p50 latency exceeds `preferred_max_latency_s`.
 - **Two-Tier Humanize with Deterministic Fallback** ([content_machine/humanize/](content_machine/humanize/)). The LLM rewrite tier can fail without failing the pipeline: [transformer.py](content_machine/humanize/transformer.py) catches router errors and runs the pure sanitizer on the original. The sanitizer ([sanitizer.py](content_machine/humanize/sanitizer.py)) purges 41 banned word variants and 26 puffery phrases, and its boundary-checked em-dash regex normalizes prose dashes to commas while leaving CLI flags (`--flag`) and Markdown dividers (`---`) intact. Sentence-length standard deviation is computed and reported per result as `burstiness_score`.
 - **Doc-Drift Guard in CI** ([tests/test_doc_drift.py](tests/test_doc_drift.py)). Offline pytest checks bind README judge-model lines to `config.json`, the AGENTS.md rule cap to `lessons/store.py`, the 120–280 word-count rule to `editorial/rules.py`, and every council model to the AGENTS.md routable allowlist. A doc edit that diverges from config truth fails the build.
-- **Public-Demo Isolation** ([content_machine/config.py](content_machine/config.py), [content_machine/demo_seed.py](content_machine/demo_seed.py), [content_machine/api/rate_limit.py](content_machine/api/rate_limit.py)). `DEMO_MODE=1` re-points all LLM roles at free-tier Gemini flash models, skips syncing the real author profile into the store, and seeds a synthetic "John Doe" showcase persona instead. In-memory middleware caps public `POST /api/*` traffic at 10 requests per IP per minute.
+- **Open Access Without Accounts** ([content_machine/workflow/open_auth.py](content_machine/workflow/open_auth.py), [content_machine/workflow/provider_execution.py](content_machine/workflow/provider_execution.py)). The server signs an anonymous session for each browser and scopes every query to its owner id, so one visitor cannot read another's work. AI spend is reserved against a shared daily pool before each call, and [rate_limit.py](content_machine/api/rate_limit.py) caps `POST /api/*` at 10 requests per IP per minute per server instance.
 
 ## Technology Stack
 
@@ -166,12 +175,13 @@ Content-Machine/
 | MCP Python SDK | MCP server for Claude Desktop and other MCP clients |
 | Pydantic v2 | Config models and structured-output schemas |
 | `httpx` · `anthropic` SDK · `requests` | Free providers (Groq, OpenRouter, Gemini, Cloudflare), optional relay, feed fetches |
-| SQLite (stdlib `sqlite3`) | All persistent state — no external database service |
+| SQLite (stdlib `sqlite3`) | All persistent state when run locally — no external database service |
+| Neon Postgres · psycopg 3 | Workspaces on the hosted app |
 | faster-whisper (optional install) | CPU int8 transcription, run as a CLI subprocess |
 | React 19 · Vite 8 · Tailwind CSS 3 | Editorial cockpit UI |
 | Vitest · Testing Library · jsdom | UI test stack |
 | GitHub Actions | CI: backend pytest (3.11, 3.13) + agent eval suite + UI vitest and production build |
-| Vercel | Public demo hosting (SPA build + Python API function) |
+| Vercel | Hosts the live app (SPA build + Python API function) |
 
 ## Quickstart
 
@@ -239,7 +249,7 @@ Your saved draft is never touched by a failed run.
 
 ### How model routing works
 
-With any free key set, every model role (writer, scanner, council judges) uses the free providers first and falls through to the next one on a rate limit or unusable output. Order: Cloudflare Workers AI, Gemini, Groq, OpenRouter; change it with `CONTENT_MACHINE_AI_PROVIDERS=groq,gemini`. If a provider renames a model, override it with `<PROVIDER>_MODEL_STRONG` / `_FAST` (see `.env.example`).
+With any free key set, every model role (writer, scanner, council judges) uses the free providers first and falls through to the next one on a rate limit or unusable output. Order: Cloudflare Workers AI, Gemini, Groq, OpenRouter; change it with `CONTENT_MACHINE_AI_PROVIDERS=groq,gemini`. The live app uses Gemini first, then Cloudflare. If a provider renames a model, override it with `<PROVIDER>_MODEL_STRONG` / `_FAST` (see `.env.example`).
 
 A paid Anthropic Messages-protocol relay is optional. If `ANTHROPIC_BASE_URL` and `ANTHROPIC_AUTH_TOKEN` are set it becomes the last-resort fallback, using the models in `config.json`. `CONTENT_MACHINE_AI=relay` uses only the relay.
 
@@ -336,7 +346,7 @@ python -m content_machine imageprompts "path/to/Prasad Windmill Idea Bank.xlsx" 
 - [docs/agent.md](docs/agent.md) — editorial agent: LangGraph graph, statuses, API, feedback loop, evals, MCP
 - [ARCHITECTURE.md](ARCHITECTURE.md) — subsystem deep-dive, data flow, state model
 - [docs/testing.md](docs/testing.md) — test scope, offline guarantees, how to run
-- [docs/deployment.md](docs/deployment.md) — local and Vercel demo deployment
+- [docs/deployment.md](docs/deployment.md) — local and Vercel deployment
 - [docs/adr/README.md](docs/adr/README.md) — candidate architecture decision records (awaiting owner confirmation)
 - [SECURITY.md](SECURITY.md) — vulnerability reporting and implemented security mechanisms
 
