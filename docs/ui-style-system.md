@@ -47,6 +47,9 @@ unchanged. Preserve the existing Comments-removal changes.
   Badge metadata may use these same color variants without the `cm-status` base.
   Topic and platform labels stay neutral; semantic colors describe outcome or
   feedback, rather than assigning unrelated colors to content categories.
+- `cm-loader`: the full-screen first-load animation (`WorkspaceLoader`). Endless
+  animations must set `animation: none` under reduced motion; the global rule
+  only shortens them, which makes a loop flicker.
 - `cm-empty`, `cm-dialog`, `cm-muted`, `cm-prose`: consistent empty panels,
   modal surfaces, supporting text and reading layouts.
 

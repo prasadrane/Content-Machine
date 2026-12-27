@@ -196,3 +196,18 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; }
   .cm-demo-card { border-style: dashed; border-color: var(--cm-field-border); }
   .cm-own-card { border-left: 4px solid var(--cm-accent); }
 }
+
+/* First-load screen: a page that writes itself, line by line. */
+@keyframes cmWriteLine {
+  0% { transform: scaleX(0); opacity: 1; }
+  14%, 78% { transform: scaleX(1); opacity: 1; }
+  90%, 100% { transform: scaleX(1); opacity: 0; }
+}
+@layer components {
+  .cm-loader { display: grid; align-content: center; justify-items: center; gap: 2rem; min-height: 75dvh; padding: 1.5rem; text-align: center; }
+  .cm-loader-sheet { display: flex; flex-direction: column; justify-content: center; gap: 8%; width: min(70vw, 18rem, 38dvh); aspect-ratio: 4 / 5; padding: 2rem; background: var(--cm-surface); border: 1px solid var(--cm-border); border-radius: var(--cm-radius); box-shadow: 0 12px 40px rgb(20 20 19 / 10%); }
+  .cm-loader-line { display: block; flex: none; height: 0.625rem; background: var(--cm-field-border); border-radius: 9999px; transform-origin: left; animation: cmWriteLine 4.5s cubic-bezier(0.4, 0, 0.2, 1) infinite both; }
+  .cm-loader-line:first-child { height: 1.125rem; background: var(--cm-accent); }
+  /* A shortened endless loop would flicker, so show the finished page instead. */
+  @media (prefers-reduced-motion: reduce) { .cm-loader-line { animation: none; } }
+}
