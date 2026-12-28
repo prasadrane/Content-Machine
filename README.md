@@ -51,6 +51,8 @@ A LangGraph agent with a FastAPI backend and a React UI, running on Vercel and N
 
 **One example.** In a test run, the agent's second draft scored higher than its first but contained four claims with no evidence. The agent put the first draft back and said why.
 
+**Built with AI.** I set the direction, made the product decisions and approved what went live. [Claude Code](https://claude.com/claude-code) wrote much of the code, and the commit history credits it.
+
 Read on for the [agent workflow](#agentic-workflow), [architecture](#architecture) and [engineering highlights](#engineering-highlights).
 
 ## Screenshots
