@@ -1,12 +1,10 @@
 # Content Machine
 
-An editorial agent for engineers who want to post about their real work. It turns your own notes, sources and past results into a technical post through a multi-step LangGraph workflow: it plans a brief, researches every claim against your material in parallel, asks you when nothing backs a claim, drafts, gets a council of judges and a grounding critic to check the draft, revises under a code-owned policy, and stops for your approval. It learns from how posts actually perform.
+**Turn your real work into posts, without AI inventing your story.**
 
-**The business problem.** Engineers who should be visible (job seekers, consultants, staff engineers) don't post because writing takes hours, and prompting a model for "a LinkedIn post" gives fluent, generic text with no stake behind it, which hurts credibility more than silence. The two failure modes are *no post* and *a post that sounds like everyone else's or states things you never did*.
+Paste your notes. An AI agent plans a post, checks each claim against what you wrote, and asks you when it finds no support. You approve the final text; nothing is published without you.
 
-**What the agent optimises for.** Every factual claim in a draft has to trace to something you wrote or a source excerpt you added, quoted verbatim and checked in code. Claims with no support are either answered by you or left out. Output that cannot be traced to an input is a bug, and the eval suite fails CI when one gets through.
-
-**What it does not do.** It never approves or posts on its own. Approval is a human action on the exact text (digest-checked); the optional [Buffer integration](#scheduling-with-buffer-optional) sends only that approved text, when you press Schedule. Judge scores help you see where a draft needs work; they are not a guarantee of quality.
+**[Try the live app](https://content-creator-machine.vercel.app)**: free, no login.
 
 [![CI](https://github.com/prasadrane/Content-Machine/actions/workflows/ci.yml/badge.svg)](https://github.com/prasadrane/Content-Machine/actions/workflows/ci.yml)
 ![Python 3.11](https://img.shields.io/badge/Python-3.11-blue)
@@ -14,16 +12,48 @@ An editorial agent for engineers who want to post about their real work. It turn
 ![License MIT](https://img.shields.io/badge/License-MIT-blue)
 [![Live app](https://img.shields.io/badge/live%20app-vercel-black?logo=vercel)](https://content-creator-machine.vercel.app)
 
-## Live app
+| I want to... | Start here |
+| --- | --- |
+| **Write posts with it** | [Use it](#use-it), then [run it on your own computer](#quickstart) |
+| **See how it works inside** | [How it's built](#how-its-built), then the [agent workflow](#agentic-workflow) |
 
-**https://content-creator-machine.vercel.app**: open it and start writing. There is no login.
+## Use it
+
+It is made for engineers who have real work to talk about and little time to write.
+
+- **It checks claims against your notes.** When the agent finds no support for a planned claim, you can answer it or drop it.
+- **You stay in control.** A suggested draft is only saved when you save it, and the agent saves its drafts as new versions. You can only export the exact version you approved.
+- **It keeps your writing rules.** Suggested rules wait until you accept or dismiss them.
+- **It is free to try.** The live app runs on free AI quotas shared by all visitors. If they run out for the day, you can still write, approve and export.
+- **You can run it yourself.** Your workspace then stays on your computer. Text you use with AI still goes to the provider you choose.
+
+**On the live app**, the path is always **Idea → Draft & review → Approve → Export**:
 
 - Each browser gets its own private workspace. Clearing site data or switching device starts a new one.
-- A new workspace starts with a sample author (John Doe), five public feeds, starter writing rules and two example posts, so there is something to try straight away. Replace the profile with your own.
-- The path is always the same: **Idea → Draft & review → Approve → Export**. AI can suggest a draft or review one; it never changes your saved text, approves or publishes.
-- AI runs on free quotas shared by all visitors, so it can run out for the day. You can still write, approve and export without it.
+- A new workspace comes with a sample author (John Doe), five public feeds, starter writing rules and two example posts. Replace the profile with your own.
+- The agent runs three times a day for the whole site, in a [shorter form](docs/agent.md#on-the-hosted-site), and needs at least 40 words of notes. Single AI drafts and reviews are separate from that limit.
+- Buffer scheduling and results tracking only work when you [run it yourself](#quickstart).
 
-The multi-step agent described below runs here too, in a shorter form and three times a day for the whole site ([details](docs/agent.md#on-the-hosted-site)). Buffer scheduling and results tracking run only on your own machine for now (see [Quickstart](#quickstart)).
+**Know the limits.** The claim check uses AI and can miss things, so read the draft before you approve it. Drafts also stay close to the wording of your notes, so expect to edit them.
+
+## How it's built
+
+A LangGraph agent with a FastAPI backend and a React UI, running on Vercel and Neon Postgres. The model proposes; code decides what counts as evidence, when to revise and when to stop.
+
+| Problem | How it is handled |
+| --- | --- |
+| **AI states things that never happened** | A quote only counts as evidence if code finds it word for word in your material. |
+| **A better-scoring draft can be less honest** | The agent keeps the draft with the fewest unsupported claims, and only then compares scores ([`_best_attempt`](content_machine/agent/graph.py)). |
+| **People need to stay in charge** | Runs pause for you to approve the brief and answer open questions. The agent has no way to approve or publish. |
+| **Free AI services fail or run out** | Calls fall through to another provider. A run that hits a limit waits, then continues from its last saved step. |
+| **An open site can run up costs** | Every AI call is reserved against a shared daily limit before it is made. |
+| **Changes can quietly break an agent** | Every pull request runs 9 recorded agent cases and more than 1,600 automated tests, including agent runs on real Postgres. |
+
+**One example.** In a test run, the agent's second draft scored higher than its first but contained four claims with no evidence. The agent put the first draft back and said why.
+
+**Built with AI.** I set the direction, made the product decisions and approved what went live. [Claude Code](https://claude.com/claude-code) wrote much of the code, and the commit history credits it.
+
+Read on for the [agent workflow](#agentic-workflow), [architecture](#architecture) and [engineering highlights](#engineering-highlights).
 
 ## Screenshots
 
@@ -155,7 +185,7 @@ Content-Machine/
   - Burstiness measurement: sentence-length standard deviation computed and reported per output as `burstiness_score`.
 - **Cross-Channel Distribution**: Transforms approved anchor posts into platform-native X/Twitter threads, spoken short-form video scripts (with `[Visual Cue]` and `[Camera Zoom]` markers), and newsletter digests.
 - **Governed Lessons Store**: Editorial rules extracted from draft-vs-published diffs stay `pending` until a human approves them; rules typed by the operator are activated directly. Conflicting rules are flagged by embedding similarity.
-- **Editorial agent runs** (local mode): see [Agentic workflow](#agentic-workflow) and [docs/agent.md](docs/agent.md).
+- **Editorial agent runs**: see [Agentic workflow](#agentic-workflow) and [docs/agent.md](docs/agent.md).
 
 ## Engineering Highlights
 
