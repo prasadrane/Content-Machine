@@ -343,7 +343,9 @@ def finish_node(state: AgentState, config) -> dict:
     outcome = {"status": "ready_for_approval", "reason": (state.get("route") or {}).get("reason"),
                "composite": kept["composite"], "drafts": state.get("round", 0), "kept_draft": kept["round"],
                "grounded_rate": kept["grounded_rate"], "unsupported_claims": kept["unsupported"]}
-    note = f"Put draft {kept['round']} back because the revision was weaker. " if restored else ""
+    why = ("had more claims without evidence" if len(latest["unsupported"]) > len(best["unsupported"])
+           else "scored lower")
+    note = f"Put draft {kept['round']} back because draft {latest['round']} {why}. " if restored else ""
     return {"outcome": outcome, "last_event": {
         "summary": note + "Ready for your approval. The agent does not approve or publish.",
         "restored": restored, **outcome}}

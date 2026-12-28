@@ -243,7 +243,7 @@ Run errors name the fix. The common ones:
 | `ai_rate_limited` | Every provider hit its free quota | Nothing; the run parks as `waiting_for_quota` and retries on its own while the page is open. A second provider's key gives fallback |
 | `ai_unreachable` | No provider answered (network, proxy or timeout) | Check your connection, then **Retry from where it stopped** |
 | `ai_all_failed` | Providers answered but none gave usable output | Retry; if it repeats, set `<PROVIDER>_MODEL_STRONG` to another model |
-| `agent_unavailable_hosted` | Agent runs are local-only for now | Run `serve` on your own machine |
+| `agent_unavailable_hosted` | This hosted site has not switched agent runs on | Follow [docs/deployment.md](docs/deployment.md), or run `serve` on your own machine |
 
 Your saved draft is never touched by a failed run.
 

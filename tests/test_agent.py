@@ -548,6 +548,7 @@ class BestDraftTest(AgentFixture, unittest.TestCase):
         self.assertEqual(saved, self.drafts[0])
         self.assertEqual((view["outcome"]["kept_draft"], view["outcome"]["composite"]), (1, 7.0))
         self.assertTrue(view["events"][-1]["data"]["restored"])
+        self.assertIn("draft 2 scored lower", view["events"][-1]["data"]["summary"])
 
     def test_a_better_revision_is_kept(self):
         view, saved = self.finish([5.0, 7.0])
@@ -561,6 +562,7 @@ class BestDraftTest(AgentFixture, unittest.TestCase):
     def test_the_kept_drafts_own_unsupported_claims_are_reported(self):
         view, saved = self.finish([7.0, 8.0], [self.report("One"), self.report("One", "Two")])
         self.assertEqual((saved, view["outcome"]["unsupported_claims"]), (self.drafts[0], ["One"]))
+        self.assertIn("draft 2 had more claims without evidence", view["events"][-1]["data"]["summary"])
 
     def test_an_edit_you_made_during_the_run_is_never_overwritten(self):
         self.scores = [7.0, 5.0]
