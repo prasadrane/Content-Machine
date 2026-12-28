@@ -3,7 +3,6 @@ import ReviewStatus from './ReviewStatus'
 import AIWorkflowPanel from './AIWorkflowPanel'
 import IdeaContextFields from './IdeaContextFields'
 import AgentPanel from './AgentPanel'
-import { isHostedWorkspace } from '../../api/workspaceMode'
 
 export default function DraftStage({ flow, isActive }) {
   return <section className="cm-panel space-y-5">
@@ -16,7 +15,7 @@ export default function DraftStage({ flow, isActive }) {
     </details>
     <ReviewStatus flow={flow} />
     <AIWorkflowPanel flow={flow} />
-    {!isHostedWorkspace() && <AgentPanel key={flow.item?.item_id} flow={flow} />}
+    <AgentPanel key={flow.item?.item_id} flow={flow} />
     <div className="cm-page-actions">
       <button className="cm-button cm-button-secondary" disabled={flow.busy || !flow.dirty} onClick={flow.save}>Save draft</button>
       <button className="cm-button cm-button-primary" disabled={flow.busy || !flow.draft.artifact.segments.some(text => text.trim())}

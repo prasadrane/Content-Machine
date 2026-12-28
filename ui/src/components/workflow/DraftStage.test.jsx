@@ -12,8 +12,9 @@ const flow = { item: { item_id: 'item_1' }, busy: false, dirty: false, draft: { 
 
 afterEach(() => vi.unstubAllEnvs())
 
-it.each([['local', true], ['open', false], ['hosted', false]])('in %s mode, offers the agent: %s', (mode, offered) => {
+// The panel itself asks a hosted server whether runs are offered.
+it.each(['local', 'open', 'hosted'])('mounts the agent panel in %s mode', mode => {
   vi.stubEnv('VITE_WORKSPACE_MODE', mode)
   render(<DraftStage flow={flow} isActive />)
-  expect(Boolean(screen.queryByText('agent panel'))).toBe(offered)
+  expect(screen.getByText('agent panel')).toBeInTheDocument()
 })

@@ -117,7 +117,9 @@ def writer_guidance(brief: dict | None, revision_requests: list[str] | None = No
         off_limits = parsed.unsupported_claims()
         if evidence is not None:
             supported = {e["claim"] for e in evidence if e.get("status") == "supported"}
-            off_limits = list(dict.fromkeys(e["claim"] for e in evidence if e["claim"] not in supported))
+            # Claims past the research limit have no verdict, so they stay off limits too.
+            known = [e["claim"] for e in evidence] + [claim.text for claim in parsed.claims]
+            off_limits = list(dict.fromkeys(text for text in known if text not in supported))
         guidance["brief"] = {
             "angle": parsed.angle,
             "audience": parsed.audience,

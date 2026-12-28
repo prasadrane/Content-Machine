@@ -23,7 +23,7 @@ An editorial agent for engineers who want to post about their real work. It turn
 - The path is always the same: **Idea → Draft & review → Approve → Export**. AI can suggest a draft or review one; it never changes your saved text, approves or publishes.
 - AI runs on free quotas shared by all visitors, so it can run out for the day. You can still write, approve and export without it.
 
-The multi-step agent described below, Buffer scheduling and results tracking run only on your own machine for now (see [Quickstart](#quickstart)).
+The multi-step agent described below runs here too, in a shorter form and three times a day for the whole site ([details](docs/agent.md#on-the-hosted-site)). Buffer scheduling and results tracking run only on your own machine for now (see [Quickstart](#quickstart)).
 
 ## Screenshots
 
@@ -243,7 +243,7 @@ Run errors name the fix. The common ones:
 | `ai_rate_limited` | Every provider hit its free quota | Nothing; the run parks as `waiting_for_quota` and retries on its own while the page is open. A second provider's key gives fallback |
 | `ai_unreachable` | No provider answered (network, proxy or timeout) | Check your connection, then **Retry from where it stopped** |
 | `ai_all_failed` | Providers answered but none gave usable output | Retry; if it repeats, set `<PROVIDER>_MODEL_STRONG` to another model |
-| `agent_unavailable_hosted` | Agent runs are local-only for now | Run `serve` on your own machine |
+| `agent_unavailable_hosted` | This hosted site has not switched agent runs on | Follow [docs/deployment.md](docs/deployment.md), or run `serve` on your own machine |
 
 Your saved draft is never touched by a failed run.
 

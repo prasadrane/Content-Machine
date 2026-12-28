@@ -530,3 +530,47 @@ class GroundingUnitTest(unittest.TestCase):
                          "unsupported_claims")
         self.assertEqual(decide([9.5], [], gate=9.0, revisions_done=2, unsupported=["c"]).reason,
                          "max_revisions")
+
+
+class BestDraftTest(AgentFixture, unittest.TestCase):
+    def finish(self, scores, reports=()):
+        self.scores, self.ground_reports = list(scores), list(reports)
+        view = self.advance(self.start(auto_approve_brief=True, ask_author=False, max_revisions=1), 20)
+        self.assertEqual(view["run"]["status"], "ready_for_approval")
+        return view, self._item(self.item_id)["artifact"]["segments"][0]
+
+    @staticmethod
+    def report(*unsupported):
+        return {"claims": [], "unsupported": list(unsupported), "grounded_rate": 0.5 if unsupported else 1.0}
+
+    def test_a_worse_revision_is_replaced_by_the_better_earlier_draft(self):
+        view, saved = self.finish([7.0, 5.0])
+        self.assertEqual(saved, self.drafts[0])
+        self.assertEqual((view["outcome"]["kept_draft"], view["outcome"]["composite"]), (1, 7.0))
+        self.assertTrue(view["events"][-1]["data"]["restored"])
+        self.assertIn("draft 2 scored lower", view["events"][-1]["data"]["summary"])
+
+    def test_a_better_revision_is_kept(self):
+        view, saved = self.finish([5.0, 7.0])
+        self.assertEqual((saved, view["outcome"]["kept_draft"]), (self.drafts[1], 2))
+        self.assertFalse(view["events"][-1]["data"]["restored"])
+
+    def test_an_unsupported_claim_loses_to_a_grounded_draft_with_a_lower_score(self):
+        view, saved = self.finish([8.0, 5.0], [self.report("Made up"), self.report()])
+        self.assertEqual((saved, view["outcome"]["unsupported_claims"]), (self.drafts[1], []))
+
+    def test_the_kept_drafts_own_unsupported_claims_are_reported(self):
+        view, saved = self.finish([7.0, 8.0], [self.report("One"), self.report("One", "Two")])
+        self.assertEqual((saved, view["outcome"]["unsupported_claims"]), (self.drafts[0], ["One"]))
+        self.assertIn("draft 2 had more claims without evidence", view["events"][-1]["data"]["summary"])
+
+    def test_an_edit_you_made_during_the_run_is_never_overwritten(self):
+        self.scores = [7.0, 5.0]
+        run_id = self.start(auto_approve_brief=True, ask_author=False, max_revisions=1)
+        while self.advance(run_id)["next"] != ["finish"]:
+            pass
+        item = self._item(self.item_id)
+        mine = {"expected_revision": item["working_revision"], "artifact": {"segments": ["My own words."]}}
+        self.assertEqual(self.fixture._patch(self.item_id, mine).status_code, 200)
+        self.assertEqual(self.advance(run_id)["run"]["status"], "ready_for_approval")
+        self.assertEqual(self._item(self.item_id)["artifact"]["segments"], ["My own words."])

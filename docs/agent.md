@@ -33,7 +33,7 @@ flowchart TD
 | `review` | Runs a `review` workflow operation (the existing Council). Runs in parallel with `ground`. | Judges | review record |
 | `ground` | Grounding critic: the model lists the draft's factual claims and the evidence ids behind each; code accepts only ids that exist. Reports a grounded-claim rate. | Critic (scanner model) | none |
 | `route` | `policy.decide`: unsupported draft claims force a revision even if the gate passed; otherwise stop on the gate, the revision limit, a stall (gain below 0.1) or no actionable notes. | none | none |
-| `finish` | Records the outcome, including the grounded rate and any claims still unsupported. | none | none |
+| `finish` | Keeps the best draft (fewest unsupported claims, then the highest score, then the latest) and records its outcome. If you edited the draft during the run, your text stays. | none | saves the earlier draft again when it was better |
 
 Code: `content_machine/agent/` (`graph.py`, `policy.py`, `brief.py`, `material.py`,
 `research.py`, `grounding.py`, `runner.py`, `storage.py`, `routes.py`). Tests: `tests/test_agent.py`.
@@ -106,11 +106,31 @@ All under `/api/workflow/agent`, with the workflow principal and error envelope.
 | `POST /runs/{run_id}/advance` | `{"max_steps": 1, "retry": false}` | run view |
 | `POST /runs/{run_id}/resume` | `{"action": "approve" \| "edit" \| "cancel" \| "answer" \| "skip", "brief": {...}, "answers": {"0": "..."}, "max_steps": 1}` | run view |
 | `POST /runs/{run_id}/cancel` | | run view |
+| `GET /status` | | whether runs are offered here and, when hosted, the shared runs left today |
 
 A run view holds the run record, the brief, the researched evidence, the latest
 grounding report, the review composites, the outcome,
 any pending input and the timeline (`events`: one entry per finished node with a
 plain-language summary, provider attempts and scores).
+
+## On the hosted site
+
+Runs are off until an operator installs the tables and sets
+`CONTENT_MACHINE_AGENT_HOSTED=1` (see [deployment.md](deployment.md)). The graph is
+the same; `agent/hosted.py` holds what differs:
+
+| | Local | Hosted |
+| --- | --- | --- |
+| Run state | SQLite file | Postgres, schema `agent` |
+| Runs a day | Unlimited | 3 for the whole site (`CONTENT_MACHINE_AGENT_DAILY_RUNS`), no limit per visitor |
+| Claims researched | 6 | 4; the rest are listed as "do not state as fact" |
+| Revisions | up to 2 by default | 1 |
+| Material needed to start | any notes, source or draft | 40 words of notes, experience or source text |
+| Parallel steps | up to 3 | one at a time, sharing one 50-second deadline per request |
+
+A hosted run makes at most 21 model calls, plus any retried steps. Runs untouched
+for 7 days are deleted with their saved progress when someone starts a new run;
+the drafts they saved stay in the workspace.
 
 ## Feedback loop
 
