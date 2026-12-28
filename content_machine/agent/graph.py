@@ -68,6 +68,7 @@ class AgentState(TypedDict, total=False):
     composites: list[float]
     last_actions: list[str]
     grounding: dict | None
+    attempts: list[dict]
     revision_requests: list[str]
     route: dict | None
     outcome: dict | None
@@ -301,19 +302,51 @@ def route_node(state: AgentState, config) -> dict:
         "needs_revision": "Revising against the council's notes.",
         "unsupported_claims": f"Revising: {len(unsupported)} claim(s) have no supporting evidence.",
     }
+    grounding = state.get("grounding") or {}
+    attempt = {"round": state.get("round", 1), "segments": list(state.get("draft_segments", [])),
+               "composite": (state.get("composites") or [None])[-1], "unsupported": unsupported,
+               "grounded_rate": grounding.get("grounded_rate")}
     return {"route": decision.as_dict(), "revision_requests": requests,
+            "attempts": [*state.get("attempts", []), attempt],
             "last_event": {"summary": labels[decision.reason], **decision.as_dict()}}
 
 
+def _best_attempt(attempts: list[dict]) -> dict:
+    """Fewest unsupported claims, then the highest score, then the latest."""
+    return max(attempts, key=lambda a: (-len(a["unsupported"]), a["composite"] or 0.0, a["round"]))
+
+
+def _restore(ctx: AgentContext, item_id: str, best: dict, latest: dict) -> bool:
+    """Save the best draft again, unless the author has edited the latest one."""
+    item = get_item(ctx.conn, ctx.principal, item_id)
+    current = list(item.artifact.segments)
+    if current == best["segments"]:
+        return True  # an interrupted finish already restored it
+    if current != latest["segments"]:
+        return False
+    save_item(ctx.conn, ctx.principal, item_id,
+              ItemPatch(expected_revision=item.working_revision, artifact=Artifact(segments=best["segments"])),
+              request_id=_request_id(ctx, "restore"))
+    return True
+
+
 def finish_node(state: AgentState, config) -> dict:
-    composites = state.get("composites", [])
+    # Runs saved before attempts were recorded finish with their latest draft.
     grounding = state.get("grounding") or {}
+    attempts = state.get("attempts") or [{
+        "round": state.get("round", 0), "segments": state.get("draft_segments", []),
+        "composite": (state.get("composites") or [None])[-1],
+        "unsupported": grounding.get("unsupported", []), "grounded_rate": grounding.get("grounded_rate")}]
+    latest, best = attempts[-1], _best_attempt(attempts)
+    restored = best is not latest and _restore(_ctx(config), state["item_id"], best, latest)
+    kept = best if restored else latest
     outcome = {"status": "ready_for_approval", "reason": (state.get("route") or {}).get("reason"),
-               "composite": composites[-1] if composites else None, "drafts": state.get("round", 0),
-               "grounded_rate": grounding.get("grounded_rate"),
-               "unsupported_claims": grounding.get("unsupported", [])}
+               "composite": kept["composite"], "drafts": state.get("round", 0), "kept_draft": kept["round"],
+               "grounded_rate": kept["grounded_rate"], "unsupported_claims": kept["unsupported"]}
+    note = f"Put draft {kept['round']} back because the revision was weaker. " if restored else ""
     return {"outcome": outcome, "last_event": {
-        "summary": "Ready for your approval. The agent does not approve or publish.", **outcome}}
+        "summary": note + "Ready for your approval. The agent does not approve or publish.",
+        "restored": restored, **outcome}}
 
 
 def research_claim_node(state: dict, config) -> dict:

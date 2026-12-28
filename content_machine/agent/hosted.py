@@ -14,6 +14,7 @@ import os
 from datetime import datetime, timedelta, timezone
 
 from content_machine.agent import storage
+from content_machine.workflow.errors import WorkflowError
 
 logger = logging.getLogger(__name__)
 
@@ -25,6 +26,9 @@ PURGE_BATCH = 20
 # At most 21 model calls: 1 plan, 4 claims x 2, 2 drafts x (1 draft + 4 judges + 1 grounding).
 MAX_CLAIMS = 4
 MAX_REVISIONS = 1
+# Claims need support, so a few words of notes can only produce a one-line post.
+# The browser shows the same number (AgentPanel.jsx).
+MIN_MATERIAL_WORDS = 40
 # One step at a time: a Council review alone fills the four free concurrent calls.
 CONCURRENCY = 1
 
@@ -48,6 +52,19 @@ def daily_runs() -> int:
         return max(0, int(raw))
     except ValueError:
         return 0  # a typo must not open the shared quota
+
+
+def material_words(context) -> int:
+    """Words the agent may draw on: notes, experience, interpretation and source excerpts."""
+    parts = [context.notes, context.experience, context.interpretation, *(s.excerpt for s in context.sources)]
+    return sum(len((part or "").split()) for part in parts)
+
+
+def require_material(context) -> None:
+    if material_words(context) < MIN_MATERIAL_WORDS:
+        raise WorkflowError(422, "agent_material_thin",
+                            f"Add more detail first: at least {MIN_MATERIAL_WORDS} words of notes, experience "
+                            "or sources. The agent only writes what they support.")
 
 
 def trim_options(options: dict) -> dict:

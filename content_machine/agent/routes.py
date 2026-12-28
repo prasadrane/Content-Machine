@@ -131,9 +131,10 @@ def agent_status(request: Request, principal: Principal = Depends(resolve_princi
 def create_run(item_id: str, payload: RunCreate, checkpointer=Depends(get_checkpointer),
                principal: Principal = Depends(resolve_principal),
                conn: sqlite3.Connection = Depends(get_workflow_connection)):
-    get_item(conn, principal, item_id)  # 404 unless owned
+    item = get_item(conn, principal, item_id)  # 404 unless owned
     options, limit = payload.model_dump(), None
     if _hosted_deployment():
+        hosted.require_material(item.context)
         options, limit = hosted.trim_options(options), hosted.daily_runs()
         hosted.purge_expired(conn, checkpointer)
     run = storage.create_run(conn, principal, item_id, options, daily_limit=limit)

@@ -14,8 +14,12 @@ const STATUS_TEXT = {
   ready_for_approval: 'Ready for your approval in the Approve stage.',
   cancelled: 'Run cancelled.',
 }
+const savedDraft = event => event.kind === 'step' && (event.node === 'draft' || Boolean(event.data?.restored))
 const QUOTA_RETRY_MS = 30_000
 const QUOTA_RETRY_MAX_MS = 5 * 60_000
+// Hosted runs are shared, so thin notes are stopped first. Same number as agent/hosted.py.
+const MIN_MATERIAL_WORDS = 40
+const countWords = parts => parts.join(' ').split(/\s+/).filter(Boolean).length
 const SUPPORT_TEXT = { source: 'source', notes: 'your notes', experience: 'your experience', missing: 'no support yet' }
 
 function BriefView({ brief }) {
@@ -129,7 +133,7 @@ export default function AgentPanel({ flow }) {
         if (cancelled || !runs?.length) return
         const latest = await getAgentRun(runs[0].run_id)
         if (cancelled || !mounted.current || acted.current) return
-        draftsSeen.current = latest.events.filter(event => event.node === 'draft' && event.kind === 'step').length
+        draftsSeen.current = latest.events.filter(savedDraft).length
         setView(latest)
       } catch {
         // No earlier run to show; starting a new one still works.
@@ -138,10 +142,10 @@ export default function AgentPanel({ flow }) {
     return () => { cancelled = true }
   }, [itemId, available])
 
-  // Reload the editor whenever the agent saves a new draft version.
+  // Reload the editor whenever the agent saves a new draft version or puts one back.
   useEffect(() => {
     if (!view || !itemId) return
-    const drafts = view.events.filter(event => event.node === 'draft' && event.kind === 'step').length
+    const drafts = view.events.filter(savedDraft).length
     if (drafts > draftsSeen.current) {
       draftsSeen.current = drafts
       if (!flow.dirty) flow.open(itemId)
@@ -200,6 +204,10 @@ export default function AgentPanel({ flow }) {
   const hasMaterial = Boolean(flow.draft?.context?.notes?.trim() || flow.draft?.context?.sources?.length ||
     flow.draft?.artifact?.segments?.some(text => text.trim()))
 
+  const context = flow.draft?.context
+  const words = countWords([context?.notes, context?.experience, context?.interpretation, ...(context?.sources || []).map(source => source.excerpt)].map(text => text || ''))
+  const thin = hosted && words < MIN_MATERIAL_WORDS
+
   if (!itemId || !available) return null
   return <details className="cm-subpanel space-y-3" open={Boolean(view)}>
     <summary className="cursor-pointer font-medium"><Bot size={16} aria-hidden="true" className="inline" /> Let the agent draft it</summary>
@@ -212,13 +220,15 @@ export default function AgentPanel({ flow }) {
         <input type="checkbox" checked={autoBrief} onChange={e => setAutoBrief(e.target.checked)} />
         Run without stopping (no brief check, no questions; unsupported claims are dropped)
       </label>
-      <button className="cm-button cm-button-primary" disabled={busy || flow.busy || flow.dirty || !hasMaterial || usedUp} onClick={start}>
+      <button className="cm-button cm-button-primary" disabled={busy || flow.busy || flow.dirty || !hasMaterial || thin || usedUp} onClick={start}>
         {view ? 'Run the agent again' : 'Run the agent'}</button>
       {hosted && <p className="cm-muted">{usedUp
         ? `Today's ${offer.daily_runs} shared agent runs are used up. They reset at midnight UTC. You can still create a draft suggestion.`
         : `${offer.runs_left} of ${offer.daily_runs} shared agent runs left today.`}</p>}
       {flow.dirty && <p className="cm-muted">Save your draft first so the agent works from it.</p>}
-      {!hasMaterial && <p className="cm-muted">Add notes, a source or a draft first.</p>}
+      {thin && <p className="cm-muted">Add more detail first: at least {MIN_MATERIAL_WORDS} words of notes, experience or sources.
+        You have {words}. The agent only writes what they support.</p>}
+      {!hasMaterial && !thin && <p className="cm-muted">Add notes, a source or a draft first.</p>}
     </div>}
     {view && <div className="space-y-3">
       <p role="status" className="cm-status cm-status-info">{STATUS_TEXT[status] || status}

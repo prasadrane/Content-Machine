@@ -139,13 +139,15 @@ describe('AgentPanel', () => {
 })
 
 describe('AgentPanel on a hosted site', () => {
+  const notes = Array(40).fill('word').join(' ')
+  const full = (overrides = {}) => flowWith({ draft: { context: { notes, sources: [] }, artifact: { segments: [] } }, ...overrides })
   beforeEach(() => vi.stubEnv('VITE_WORKSPACE_MODE', 'open'))
   afterEach(() => vi.unstubAllEnvs())
 
   it('stays hidden when runs are not offered, or the check fails', async () => {
     getAgentStatus.mockResolvedValueOnce({ available: false }).mockRejectedValueOnce(new Error('offline'))
     for (let i = 0; i < 2; i += 1) {
-      const { unmount } = render(<AgentPanel flow={flowWith()} />)
+      const { unmount } = render(<AgentPanel flow={full()} />)
       await waitFor(() => expect(getAgentStatus).toHaveBeenCalledTimes(i + 1))
       expect(screen.queryByText(/let the agent draft it/i)).toBeNull()
       expect(listAgentRuns).not.toHaveBeenCalled()
@@ -157,7 +159,7 @@ describe('AgentPanel on a hosted site', () => {
     getAgentStatus.mockResolvedValueOnce({ available: true, daily_runs: 3, runs_left: 2 })
       .mockResolvedValue({ available: true, daily_runs: 3, runs_left: 1 })
     startAgentRun.mockResolvedValue(run('cancelled'))
-    render(<AgentPanel flow={flowWith()} />)
+    render(<AgentPanel flow={full()} />)
     await userEvent.click(await screen.findByText(/let the agent draft it/i))
     expect(screen.getByText('2 of 3 shared agent runs left today.')).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Run the agent' }))
@@ -166,7 +168,7 @@ describe('AgentPanel on a hosted site', () => {
 
   it('explains when the shared runs are used up', async () => {
     getAgentStatus.mockResolvedValue({ available: true, daily_runs: 3, runs_left: 0 })
-    render(<AgentPanel flow={flowWith()} />)
+    render(<AgentPanel flow={full()} />)
     await userEvent.click(await screen.findByText(/let the agent draft it/i))
     expect(screen.getByRole('button', { name: 'Run the agent' })).toBeDisabled()
     expect(screen.getByText(/reset at midnight UTC/)).toBeInTheDocument()
@@ -176,10 +178,29 @@ describe('AgentPanel on a hosted site', () => {
     getAgentStatus.mockResolvedValue({ available: true, daily_runs: 3, runs_left: 2 })
     startAgentRun.mockResolvedValue(run('running'))
     advanceAgentRun.mockRejectedValueOnce(new Error('The request timed out.')).mockResolvedValue(run('ready_for_approval'))
-    render(<AgentPanel flow={flowWith()} />)
+    render(<AgentPanel flow={full()} />)
     await userEvent.click(await screen.findByText(/let the agent draft it/i))
     await userEvent.click(screen.getByRole('button', { name: 'Run the agent' }))
     await userEvent.click(await screen.findByRole('button', { name: 'Continue the run' }))
     expect(await screen.findByText(/ready for your approval in the approve stage/i)).toBeInTheDocument()
+  })
+
+  it('asks for more detail before a shared run is used on thin notes', async () => {
+    getAgentStatus.mockResolvedValue({ available: true, daily_runs: 3, runs_left: 3 })
+    render(<AgentPanel flow={flowWith({ draft: { context: { notes: 'Too short', experience: 'Saw it', sources: [{ excerpt: 'one two' }] }, artifact: { segments: [] } } })} />)
+    await userEvent.click(await screen.findByText(/let the agent draft it/i))
+    expect(screen.getByRole('button', { name: 'Run the agent' })).toBeDisabled()
+    expect(screen.getByText(/at least 40 words.*You have 6/)).toBeInTheDocument()
+  })
+
+  it('reloads the editor when an earlier draft is put back', async () => {
+    getAgentStatus.mockResolvedValue({ available: true, daily_runs: 3, runs_left: 2 })
+    startAgentRun.mockResolvedValue(run('ready_for_approval', { events: [
+      { seq: 1, node: 'finish', kind: 'step', data: { summary: 'Kept draft 1.', restored: true } }] }))
+    const flow = full()
+    render(<AgentPanel flow={flow} />)
+    await userEvent.click(await screen.findByText(/let the agent draft it/i))
+    await userEvent.click(screen.getByRole('button', { name: 'Run the agent' }))
+    await waitFor(() => expect(flow.open).toHaveBeenCalledWith('item_1'))
   })
 })

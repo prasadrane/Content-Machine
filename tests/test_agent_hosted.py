@@ -31,6 +31,9 @@ class HostedAgentFixture(base.AgentFixture):
         hosted_mode = patch("content_machine.agent.routes._hosted_deployment", return_value=True)
         hosted_mode.start()
         self.addCleanup(hosted_mode.stop)
+        enough = patch.object(hosted, "MIN_MATERIAL_WORDS", 1)
+        enough.start()
+        self.addCleanup(enough.stop)
 
     def post_run(self, **options):
         return self.client.post(f"/api/workflow/agent/items/{self.item_id}/runs", json=options)
@@ -85,6 +88,27 @@ class HostedLimitsTest(HostedAgentFixture, unittest.TestCase):
         app.state.agent_researcher = researcher
         self.advance(self.start(auto_approve_brief=True, ask_author=False), 20)
         self.assertEqual(max(peak), 1)
+
+
+class ThinMaterialTest(HostedAgentFixture, unittest.TestCase):
+    def test_thin_notes_are_refused_before_a_shared_run_is_used(self):
+        with patch.object(hosted, "MIN_MATERIAL_WORDS", 40):
+            refused = self.post_run()
+        self.assertEqual((refused.status_code, refused.json()["code"]), (422, "agent_material_thin"))
+        self.assertEqual(self.client.get("/api/workflow/agent/status").json()["runs_left"], 3)
+
+    def test_every_kind_of_material_counts(self):
+        from content_machine.workflow.schemas import Context
+        context = Context(notes="one two", experience="three", interpretation="four", sources=[{
+            "source_id": "s", "url": "https://example.com/a", "title": "t", "excerpt": "five six",
+            "fetched_at": "2026-01-01T00:00:00.000Z"}])
+        self.assertEqual(hosted.material_words(context), 6)
+
+    def test_the_starter_examples_have_enough_to_work_with(self):
+        from content_machine.workflow.guests import _EXAMPLES
+        from content_machine.workflow.schemas import Context
+        for example in _EXAMPLES:
+            self.assertGreaterEqual(hosted.material_words(Context(notes=example["notes"])), 80, example["key"])
 
 
 class LocalLimitsTest(base.AgentFixture, unittest.TestCase):
@@ -164,6 +188,9 @@ class PostgresAgentTest(base.AgentApiTest, PostgresSwap):
         hosted_mode = patch("content_machine.agent.routes._hosted_deployment", return_value=True)
         hosted_mode.start()
         self.addCleanup(hosted_mode.stop)
+        enough = patch.object(hosted, "MIN_MATERIAL_WORDS", 1)
+        enough.start()
+        self.addCleanup(enough.stop)
 
     def test_every_request_closes_its_checkpoint_connection(self):
         self.advance(self.start())
